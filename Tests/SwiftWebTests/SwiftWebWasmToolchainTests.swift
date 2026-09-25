@@ -29,6 +29,18 @@ struct SwiftWebWasmToolchainTests {
     }
 
     @Test
+    func toolchainAcceptsTheOfficialSwiftOrg64Release() throws {
+        let root = try temporaryDirectory()
+        defer { removeTemporaryDirectory(root) }
+        let swift = try writeExecutable(
+            output: "Apple Swift version 6.4 (swift-6.4-RELEASE)",
+            at: root.appendingPathComponent("swift")
+        )
+
+        try SwiftWebPinnedToolchain.validate(swiftExecutableURL: swift)
+    }
+
+    @Test
     func pinnedToolchainRejectsAnotherSnapshot() throws {
         let root = try temporaryDirectory()
         defer { removeTemporaryDirectory(root) }
@@ -88,7 +100,7 @@ struct SwiftWebWasmToolchainTests {
         defer { removeTemporaryDirectory(root) }
         let bin = root.appendingPathComponent("bin", isDirectory: true)
         let swift = try writeExecutable(
-            output: "Apple Swift version 6.4 (swiftlang-6.4.0.34.1 clang-2100.3.34.1)",
+            output: "Apple Swift version 6.4 (swift-6.4-RELEASE)",
             at: bin.appendingPathComponent("swift")
         )
         _ = try writeExecutable(

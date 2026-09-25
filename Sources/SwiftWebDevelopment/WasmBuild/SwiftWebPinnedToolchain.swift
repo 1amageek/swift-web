@@ -17,7 +17,7 @@ public enum SwiftWebPinnedToolchain {
         let version = try versionOutput(from: swiftExecutableURL)
         try validate(version: version, executable: swiftExecutableURL)
 
-        let usesReleaseCompiler = version.contains("Apple Swift version 6.4 (swiftlang-6.4.0.")
+        let usesReleaseCompiler = Self.isOfficialSwift64Release(version)
         let usesReleaseSDK = sdkName.hasPrefix("swift-6.4.0-RELEASE_")
         guard usesReleaseCompiler == usesReleaseSDK else {
             throw SwiftWebWasmBuildError.swiftToolchainSDKMismatch(
@@ -52,9 +52,7 @@ public enum SwiftWebPinnedToolchain {
 
     private static func validate(version: String, executable: URL) throws {
         let usesPinnedSnapshot = version.contains(compilerCommit)
-        let usesSwift64Release = version.contains(
-            "Apple Swift version 6.4 (swiftlang-6.4.0."
-        )
+        let usesSwift64Release = Self.isOfficialSwift64Release(version)
         guard usesPinnedSnapshot || usesSwift64Release else {
             throw SwiftWebWasmBuildError.swiftToolchainMismatch(
                 executable: executable,
@@ -63,5 +61,10 @@ public enum SwiftWebPinnedToolchain {
                 actualVersion: version
             )
         }
+    }
+
+    private static func isOfficialSwift64Release(_ version: String) -> Bool {
+        version.contains("Apple Swift version 6.4 (swiftlang-6.4.0.")
+            || version.contains("Apple Swift version 6.4 (swift-6.4-RELEASE)")
     }
 }
