@@ -148,7 +148,7 @@ let package = Package(
     dependencies: [
         .package(
             url: "https://github.com/1amageek/swift-html.git",
-            from: "0.16.1"
+            revision: "38f48081e126dae1c75e8076ea685af4d7ea481e"
         ),
         .package(url: "https://github.com/1amageek/JavaScriptKit.git", from: "0.57.3"),
         .package(
@@ -231,6 +231,7 @@ let package = Package(
                 "SwiftWebStyle",
             ],
             path: "Sources/SwiftWebBrowser/Runtime",
+            exclude: ["DESIGN.md"],
             swiftSettings: swiftWebSwiftSettings
         ),
         .target(
@@ -319,6 +320,7 @@ let package = Package(
                 "SwiftWebStyle",
             ],
             path: "Sources/SwiftWebBrowser/Runtime",
+            exclude: ["DESIGN.md"],
             swiftSettings: swiftWebSwiftSettings
         ),
         .target(

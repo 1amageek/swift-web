@@ -1833,29 +1833,30 @@ struct SwiftWebUIRenderingTests {
   // MARK: Animation
 
   @Test
-  func animationModifierPublishesCustomProperty() {
+  func animationModifierPublishesValueDescriptor() {
     let rendered = Text("Hi").animation(.easeInOut(duration: 0.3), value: 1).render()
     #expect(rendered.contains("class=\"swui-animation-scope\""))
-    #expect(rendered.contains("--swui-animation: 0.3s cubic-bezier(0.42, 0, 0.58, 1) 0s"))
+    #expect(rendered.contains("data-swui-animation=\"0.3s cubic-bezier(0.42, 0, 0.58, 1) 0s\""))
+    #expect(rendered.contains("data-swui-animation-revision=\"0\""))
   }
 
   @Test
   func nilAnimationDisablesWithZeroDuration() {
     let rendered = Text("Hi").animation(nil, value: 1).render()
-    #expect(rendered.contains("--swui-animation: 0s"))
+    #expect(rendered.contains("data-swui-animation=\"0s\""))
   }
 
   @Test
   func springAnimationLowersToLinearEasing() {
     let rendered = Text("Hi").animation(.spring(duration: 0.5, bounce: 0.3), value: 1).render()
-    #expect(rendered.contains("--swui-animation: 0.5s linear("))
+    #expect(rendered.contains("data-swui-animation=\"0.5s linear("))
   }
 
   @Test
   func transitionsReadTheAnimationTokenWithMotionFallback() {
     let rendered = main { Button("x") {} }.styleRoot(.light).render()
     #expect(rendered.contains("var(--swui-animation, var(--swui-motion-quick))"))
-    #expect(rendered.contains(".swui-animation-scope {"))
+    #expect(rendered.contains(".swui-animation-scope"))
   }
 
   @Test
@@ -1869,19 +1870,16 @@ struct SwiftWebUIRenderingTests {
 
   @Test
   func animationAppliesSubtreeWide() {
-    // The subtree-wide rule reads --swui-animation, so .animation reaches any
-    // descendant's animatable change — not only the few controls that declare
-    // their own transition.
+    // The runtime descriptor covers this subtree without permanently enabling
+    // transitions for unrelated DOM changes or future native interaction.
     let rendered = main {
       VStack { Text("x") }.animation(.easeInOut(duration: 0.3), value: 1)
     }
     .styleRoot(.light)
     .render()
-    #expect(rendered.contains("--swui-animation: 0.3s cubic-bezier(0.42, 0, 0.58, 1) 0s"))
-    #expect(rendered.contains(".swui-animation-scope * {"))
-    // The scope transitions every animatable property, so any descendant change
-    // is interpolated — not only a hand-picked few.
-    #expect(rendered.contains("all var(--swui-animation, 0s)"))
+    #expect(rendered.contains("data-swui-animation=\"0.3s cubic-bezier(0.42, 0, 0.58, 1) 0s\""))
+    #expect(!rendered.contains(".swui-animation-scope * {"))
+    #expect(!rendered.contains("all var(--swui-animation, 0s)"))
   }
 
   @Test
@@ -1948,13 +1946,11 @@ struct SwiftWebUIRenderingTests {
     let transaction = Transaction()
     Transaction.$current.withValue(transaction) {
       withAnimation(.easeInOut(duration: 0.3)) {
-        #expect(transaction.animation?.css == "0.3s cubic-bezier(0.42, 0, 0.58, 1) 0s")
-        #expect(transaction.animation?.durationMilliseconds == 300)
+        #expect(Transaction.current?.animation?.css == "0.3s cubic-bezier(0.42, 0, 0.58, 1) 0s")
+        #expect(Transaction.current?.animation?.durationMilliseconds == 300)
       }
     }
-    // The per-event model leaves the animation set so the runtime can read it
-    // after the handler returns.
-    #expect(transaction.animation != nil)
+    #expect(transaction.animation == nil)
   }
 
   @Test
@@ -1962,7 +1958,7 @@ struct SwiftWebUIRenderingTests {
     let transaction = Transaction()
     Transaction.$current.withValue(transaction) {
       withAnimation(nil) {
-        #expect(transaction.animation == nil)
+        #expect(Transaction.current?.animation == nil)
       }
     }
     #expect(transaction.animation == nil)
@@ -1973,7 +1969,7 @@ struct SwiftWebUIRenderingTests {
     let transaction = Transaction()
     Transaction.$current.withValue(transaction) {
       withAnimation {
-        #expect(transaction.animation?.durationMilliseconds == 350)
+        #expect(Transaction.current?.animation?.durationMilliseconds == 350)
       }
     }
   }

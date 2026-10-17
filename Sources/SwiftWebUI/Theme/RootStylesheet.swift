@@ -225,20 +225,10 @@ package enum RootStylesheet {
       rule(cls("swui-frame")) {
         .display("flex")
       }
-      // `.animation(_:value:)` wraps its subtree in this scope, which carries the
-      // inherited `--swui-animation` custom property without adding a box.
-      rule(cls("swui-animation-scope")) {
+      // Descriptors and presentation policies add no layout box and do not
+      // install permanent all-property transitions.
+      rule(list(cls("swui-animation-scope"), cls("swui-presentation-scope"))) {
         .display("contents")
-      }
-      // Every element inside an animation scope transitions *every* animatable
-      // property at the scope's `--swui-animation` timing (instant when no
-      // `.animation(_:)` is in scope, via the `0s` fallback). This is what makes
-      // `.animation` apply subtree-wide — the way SwiftUI does, animating whatever
-      // a descendant changes (color, backdrop-filter, layout, …) — rather than
-      // only a hand-picked few. Declared before the control rules so a control's
-      // own transition still wins on its element.
-      rule(cls("swui-animation-scope").descendant(.universal)) {
-        .transition("all var(--swui-animation, 0s)")
       }
       // `.transition(_:)` insertion/removal. The "from" state is published as
       // --swui-enter-*/--swui-exit-* custom properties on the element; insertion

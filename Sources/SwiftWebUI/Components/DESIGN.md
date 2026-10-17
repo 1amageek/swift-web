@@ -28,7 +28,9 @@ client components -> existing DOM runtime -> browser DOM updates
 
 ## Contracts and Invariants
 
-Existing modifier signatures and client transaction semantics remain unchanged.
+Animation value comparison and mutation-scoped transactions follow the contracts
+in NativePresentation and the client runtime. Existing call-site labels remain;
+the monitored value must be Sendable, consistent with Component ownership.
 Native presentation remains operable without client WASM or application script.
 Application-specific geometry and content remain application-owned.
 

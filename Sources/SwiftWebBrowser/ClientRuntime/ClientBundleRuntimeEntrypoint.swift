@@ -716,7 +716,7 @@ private final class ClientBundleRuntimeEntrypointState: Sendable {
         }
         let runtime = state.runtimeEntries[runtimeIndex].runtime
 
-        let response = try runtime.dispatch(request)
+        let response = try applyUpdate(try runtime.dispatch(request), currentIndex: state.hydrationIndex)
         if let nextIndex = response.hydrationIndex {
             let runtimeIndexByHandlerID = Self.handlerIndex(
                 hydrationIndex: nextIndex,
@@ -834,14 +834,7 @@ private final class ClientBundleRuntimeEntrypointState: Sendable {
             #endif
             return
         }
-        if let domHost, !response.atomicStyleRules.isEmpty {
-            try domHost.applyAtomicStyleRules(response.atomicStyleRules)
-        }
-        if let domHost,
-           let commandBatch = response.commandBatch,
-           !commandBatch.commands.isEmpty {
-            try domHost.apply(commandBatch, currentIndex: state.hydrationIndex)
-        }
+        _ = try applyUpdate(response, currentIndex: state.hydrationIndex)
         if let nextIndex = response.hydrationIndex {
             let runtimeIndexByHandlerID = Self.handlerIndex(
                 hydrationIndex: nextIndex,
@@ -852,6 +845,34 @@ private final class ClientBundleRuntimeEntrypointState: Sendable {
                 state.runtimeIndexByHandlerID = runtimeIndexByHandlerID
             }
         }
+    }
+
+    private func applyUpdate(_ response: ClientRuntimeResponse, currentIndex: BrowserHydrationIndex) throws -> ClientRuntimeResponse {
+        guard let domHost, !response.appliesDOMCommandsInRuntime else { return response }
+        do {
+            if !response.atomicStyleRules.isEmpty {
+                try domHost.applyAtomicStyleRules(response.atomicStyleRules)
+            }
+            if response.updateSteps.isEmpty {
+                if let batch = response.commandBatch, !batch.isEmpty {
+                    try domHost.apply(batch, currentIndex: currentIndex, animation: nil)
+                }
+            } else {
+                for step in response.updateSteps where !step.commandBatch.isEmpty {
+                    try domHost.apply(step.commandBatch, currentIndex: step.previousHydrationIndex, animation: step.animation)
+                }
+            }
+        } catch {
+            runtimeState.withLock { $0.asynchronousFailureDescription = "DOM application failed; component rebootstrap is required" }
+            throw error
+        }
+        return ClientRuntimeResponse(
+            commandBatch: response.commandBatch,
+            hydrationIndex: response.hydrationIndex,
+            atomicStyleRules: response.atomicStyleRules,
+            error: response.error,
+            appliesDOMCommandsInRuntime: true
+        )
     }
 
     private func componentsForRegisteredTypes(

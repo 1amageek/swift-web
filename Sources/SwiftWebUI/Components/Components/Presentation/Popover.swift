@@ -34,6 +34,14 @@ public enum PopoverAlignment: String, Sendable {
 /// API's centered default elsewhere.
 enum PopoverStyle {
     static let css = """
+    .swui-bound-popover-anchor {
+      display: contents;
+      anchor-scope: --swui-bound-popover;
+    }
+    .swui-bound-popover-anchor > :not([popover]) { anchor-name: --swui-bound-popover; }
+    .swui-bound-popover-anchor > .swui-popover {
+      position-anchor: --swui-bound-popover;
+    }
     .swui-hover-anchor {
       position: relative;
       anchor-name: --swui-hover-anchor;

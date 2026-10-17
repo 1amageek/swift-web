@@ -20,8 +20,8 @@ struct NativePresentationTests {
         #expect(html.contains("<summary"))
         #expect(html.contains("Native panel content"))
         #expect(html.contains("Disclosure content"))
-        #expect(html.contains("--swui-animation: 0.6s linear 0s"))
-        #expect(html.contains("--swui-animation: 0s"))
+        #expect(html.contains("--swui-native-presentation-animation: 0.6s linear 0s"))
+        #expect(html.contains("--swui-native-presentation-animation: 0s"))
         #expect(html.contains("content-visibility"))
         #expect(html.contains("overlay var(--swui-presentation-timing) allow-discrete"))
         #expect(html.contains("::details-content"))
@@ -64,11 +64,11 @@ struct NativePresentationTests {
                     DisclosureGroup("Expand without motion") {
                         VStack { Text("Disabled content") }.frame(height: 140)
                     }
-                }.animation(nil, value: false)
+                }.presentationAnimation(nil)
                 Text("Hover preview").hoverPopover {
                     Text("Hover content")
                 }
-            }.animation(.linear(duration: 0.6), value: false)
+            }.presentationAnimation(.linear(duration: 0.6))
             section(.id("explicit")) {
                 Element("button", attributes: [.popoverTarget("explicit-panel")]) { "Open explicit popup" }
                 Popover(id: "explicit-panel") {
@@ -80,7 +80,7 @@ struct NativePresentationTests {
                 }
                 .attribute("id", "explicit-disclosure")
                 .transition(.opacity.animation(.linear(duration: 0.8)))
-            }.animation(.linear(duration: 0.2), value: false)
+            }.presentationAnimation(.linear(duration: 0.2))
             section(.id("plain")) {
                 DisclosureGroup("Expand plain disclosure") {
                     Text("Plain content")
@@ -91,7 +91,7 @@ struct NativePresentationTests {
                 Popover(id: "ordered-panel") {
                     div { Text("Inherited timing content") }
                 }
-                .animation(.linear(duration: 0.4), value: false)
+                .presentationAnimation(.linear(duration: 0.4))
                 .transition(.scale(0.9))
             }
             div(.id("destination")) { "Destination" }

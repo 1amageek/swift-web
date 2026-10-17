@@ -1,46 +1,46 @@
-import SwiftWebUITheme
 import SwiftHTML
 import SwiftWebStyle
 
-/// Publishes a `--swui-animation` custom property over a subtree. Components read
-/// it through `transition: … var(--swui-animation, …)`, so a state change patched
-/// by the runtime is interpolated by the browser. The wrapper is `display:
-/// contents`, so it adds no box to the layout — it only carries the inherited
-/// custom property.
-public struct AnimationModifier: ComponentModifier {
+/// Animates a subtree only when its monitored value changes during an update.
+public struct AnimationModifier<Value: Equatable & Sendable>: ComponentModifier {
     private let animation: Animation?
+    private let value: Value
 
-    init(_ animation: Animation?) {
+    init(_ animation: Animation?, value: Value) {
         self.animation = animation
+        self.value = value
     }
 
-    @ComponentBuilder
     public func content(_ content: ModifierContent) -> some Component {
         let _ = StyleRegistry.current?.registerStylesheet(NativePresentationStyle.css)
-        div(.class("swui-animation-scope"), styleAttribute(.custom("--swui-animation", cssValue))) {
-            content
-        }
+        return AnimationValueScope(animation: animation, value: value, child: content)
     }
+}
 
-    // `nil` disables animation for the subtree (SwiftUI `.animation(nil)`), which
-    // lowers to a zero-duration transition that overrides any ancestor value.
-    private var cssValue: String {
-        animation?.cssValue ?? "0s"
+private struct AnimationValueScope<Value: Equatable & Sendable>: Component {
+    typealias Content = Never
+    let animation: Animation?
+    let value: Value
+    let child: ModifierContent
+
+    static func _buildNode(_ html: Self, in builder: inout HTMLGraphBuilder) -> HTMLNodeID {
+        let revision = builder.valueRevision(html.value)
+        return Element._buildNode(Element("div", attributes: [
+            .class("swui-animation-scope"),
+            .data("swui-animation-revision", "\(revision)"),
+            .data("swui-animation", html.animation?.cssValue ?? "0s"),
+        ]) { html.child }, in: &builder)
     }
 }
 
 public extension Component {
-    /// Applies the given animation to value-driven changes within this subtree.
-    ///
-    /// The web lowering publishes the animation as the inherited
-    /// `--swui-animation` custom property; any animatable property a descendant
-    /// changes while it is in scope is interpolated by the browser. `value` is
-    /// kept for SwiftUI API parity. Native popover and details state changes
-    /// also consume this timing without requiring a client runtime.
-    func animation(
+    /// Applies animation when value changes; first rendering and equal values
+    /// do not animate. A changed nil scope suppresses inherited animation.
+    /// Requires client hydration for value-driven updates.
+    func animation<Value: Equatable & Sendable>(
         _ animation: Animation?,
-        value: some Equatable
+        value: Value
     ) -> ModifiedContent {
-        modifier(AnimationModifier(animation))
+        modifier(AnimationModifier(animation, value: value))
     }
 }

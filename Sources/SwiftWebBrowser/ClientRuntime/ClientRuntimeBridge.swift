@@ -85,6 +85,14 @@ public struct ClientRuntimeEventRequest: Sendable, Equatable {
 }
 
 public struct ClientRuntimeResponse: Sendable, Equatable {
+    // Retained only until the runtime DOM owner admits/applies this update.
+    // The wire response carries the final batch and the applied flag instead.
+    var updateSteps: [HydrationRuntimeStep] = []
+    #if !hasFeature(Embedded)
+    private enum CodingKeys: String, CodingKey {
+        case commandBatch, hydrationIndex, atomicStyleRules, error, appliesDOMCommandsInRuntime
+    }
+    #endif
     public let commandBatch: BrowserDOMCommandBatch?
     public let hydrationIndex: BrowserHydrationIndex?
     public let atomicStyleRules: [ClientRuntimeAtomicStyleRule]
@@ -103,6 +111,12 @@ public struct ClientRuntimeResponse: Sendable, Equatable {
         self.atomicStyleRules = atomicStyleRules
         self.error = error
         self.appliesDOMCommandsInRuntime = appliesDOMCommandsInRuntime
+    }
+
+    public static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.commandBatch == rhs.commandBatch && lhs.hydrationIndex == rhs.hydrationIndex
+            && lhs.atomicStyleRules == rhs.atomicStyleRules && lhs.error == rhs.error
+            && lhs.appliesDOMCommandsInRuntime == rhs.appliesDOMCommandsInRuntime
     }
 }
 
@@ -951,77 +965,90 @@ public final class ClientRuntimeBridge<Root: Component>: Sendable {
             throw ClientRuntimeBridgeError.notBootstrapped
         }
 
-        // Bind a fresh transaction for this event so `withAnimation` (run inside the
-        // handler) can record an animation, and read it back when applying the
-        // resulting DOM changes. A new instance per event prevents leaking an
-        // animation into a later, unrelated update.
-        let transaction = Transaction()
         // Collect atomic CSS used while re-rendering for this event.
         let styleRegistry = StyleRegistry()
         let update = try StyleRegistry.withCurrent(styleRegistry) {
-            try Transaction.$current.withValue(transaction) {
-                try updateSession(&session, state)
-            }
+            try updateSession(&session, state)
         }
         let atomicStyleRules = styleRegistry.rules().map {
             ClientRuntimeAtomicStyleRule(className: $0.className, body: $0.body)
         }
-        let commandBatch: BrowserDOMCommandBatch
-        let hydrationIndex: BrowserHydrationIndex?
-        let currentIndexForDOM: BrowserHydrationIndex
+        var commandBatch = update.commandBatch
+        var hydrationIndex: BrowserHydrationIndex? = update.hydrationIndex
         var nextMountedHydrationIndex = state.mountedHydrationIndex
         var nextMountedNodeMap = state.mountedNodeMap
         var nextMountedToLocalNodeMap = state.mountedToLocalNodeMap
-        if let componentMount {
-            let mountedIndex = state.mountedHydrationIndex ?? update.hydrationIndex
-            currentIndexForDOM = mountedIndex
-            let previousNodeMap = state.mountedNodeMap
-            let nextNodeMap = Self.structuralNodeMap(
-                localIndex: update.hydrationIndex,
-                mountedIndex: mountedIndex,
-                mount: componentMount,
-                documentNodeIDUpperBound: state.documentNodeIDUpperBound
-            )
-            let nextHydrationIndex = Self.rebased(
-                update.hydrationIndex,
-                mountedIndex: mountedIndex,
-                previousNodeMap: previousNodeMap,
-                nodeMap: nextNodeMap,
-                mount: componentMount
-            )
-            let nextComponentIDMap = Self.componentIDMap(
-                localIndex: update.hydrationIndex,
-                mountedComponents: mountedIndex.components,
-                nodeMap: nextNodeMap
-            )
-            let nextServerSlotIDMap = Self.serverSlotIDMap(
-                localIndex: update.hydrationIndex,
-                mountedServerSlots: mountedIndex.serverSlots,
-                nodeMap: nextNodeMap
-            )
-            commandBatch = Self.rebased(
-                update.commandBatch,
-                previousNodeMap: previousNodeMap,
-                nextNodeMap: nextNodeMap,
-                componentIDMap: nextComponentIDMap,
-                serverSlotIDMap: nextServerSlotIDMap
-            )
-            hydrationIndex = nextHydrationIndex
-            nextMountedNodeMap = nextNodeMap
-            nextMountedToLocalNodeMap = nextNodeMap.inverted()
-            nextMountedHydrationIndex = nextHydrationIndex
-        } else {
-            commandBatch = update.commandBatch
-            hydrationIndex = update.hydrationIndex
-            currentIndexForDOM = update.previousHydrationIndex
-        }
+        let steps = update.steps.isEmpty ? [HydrationRuntimeStep(
+            commandBatch: update.commandBatch,
+            previousHydrationIndex: update.previousHydrationIndex,
+            hydrationIndex: update.hydrationIndex,
+            animation: nil
+        )] : update.steps
+        var resolvedSteps: [HydrationRuntimeStep] = []
+        for step in steps {
+            let currentIndexForDOM: BrowserHydrationIndex
+            if let componentMount {
+                let mountedIndex = nextMountedHydrationIndex ?? step.previousHydrationIndex
+                currentIndexForDOM = mountedIndex
+                let previousNodeMap = nextMountedNodeMap
+                let nextNodeMap = Self.structuralNodeMap(
+                    localIndex: step.hydrationIndex,
+                    mountedIndex: mountedIndex,
+                    mount: componentMount,
+                    documentNodeIDUpperBound: state.documentNodeIDUpperBound
+                )
+                let nextHydrationIndex = Self.rebased(
+                    step.hydrationIndex,
+                    mountedIndex: mountedIndex,
+                    previousNodeMap: previousNodeMap,
+                    nodeMap: nextNodeMap,
+                    mount: componentMount
+                )
+                let nextComponentIDMap = Self.componentIDMap(
+                    localIndex: step.hydrationIndex,
+                    mountedComponents: mountedIndex.components,
+                    nodeMap: nextNodeMap
+                )
+                let nextServerSlotIDMap = Self.serverSlotIDMap(
+                    localIndex: step.hydrationIndex,
+                    mountedServerSlots: mountedIndex.serverSlots,
+                    nodeMap: nextNodeMap
+                )
+                commandBatch = Self.rebased(
+                    step.commandBatch,
+                    previousNodeMap: previousNodeMap,
+                    nextNodeMap: nextNodeMap,
+                    componentIDMap: nextComponentIDMap,
+                    serverSlotIDMap: nextServerSlotIDMap
+                )
+                hydrationIndex = nextHydrationIndex
+                nextMountedNodeMap = nextNodeMap
+                nextMountedToLocalNodeMap = nextNodeMap.inverted()
+                nextMountedHydrationIndex = nextHydrationIndex
+            } else {
+                commandBatch = step.commandBatch
+                hydrationIndex = step.hydrationIndex
+                currentIndexForDOM = step.previousHydrationIndex
+            }
 
-        if let domHost {
-            try domHost.apply(
-                commandBatch,
-                currentIndex: currentIndexForDOM,
-                animation: transaction.animation
-            )
+            resolvedSteps.append(HydrationRuntimeStep(
+                commandBatch: commandBatch,
+                previousHydrationIndex: currentIndexForDOM,
+                hydrationIndex: hydrationIndex ?? step.hydrationIndex,
+                animation: step.animation
+            ))
+            if let domHost {
+                do {
+                    try StyleRegistry.withCurrent(styleRegistry) {
+                        try domHost.apply(commandBatch, currentIndex: currentIndexForDOM, animation: step.animation)
+                    }
+                } catch {
+                    if !(error is ClientRuntimeAccessError) {
+                        runtimeState.withLock { $0.session = nil }
+                    }
+                    throw error
+                }
+            }
         }
         runtimeState.withLock { state in
             state.session = session
@@ -1029,12 +1056,26 @@ public final class ClientRuntimeBridge<Root: Component>: Sendable {
             state.mountedNodeMap = nextMountedNodeMap
             state.mountedToLocalNodeMap = nextMountedToLocalNodeMap
         }
-        return ClientRuntimeResponse(
+        if componentMount != nil {
+            let mountedIndex = state.mountedHydrationIndex ?? update.previousHydrationIndex
+            commandBatch = Self.rebased(
+                update.commandBatch,
+                previousNodeMap: state.mountedNodeMap,
+                nextNodeMap: nextMountedNodeMap,
+                componentIDMap: Self.componentIDMap(localIndex: update.hydrationIndex, mountedComponents: mountedIndex.components, nodeMap: nextMountedNodeMap),
+                serverSlotIDMap: Self.serverSlotIDMap(localIndex: update.hydrationIndex, mountedServerSlots: mountedIndex.serverSlots, nodeMap: nextMountedNodeMap)
+            )
+        } else {
+            commandBatch = update.commandBatch
+        }
+        var response = ClientRuntimeResponse(
             commandBatch: commandBatch,
             hydrationIndex: hydrationIndex,
             atomicStyleRules: atomicStyleRules,
             appliesDOMCommandsInRuntime: domHost != nil
         )
+        response.updateSteps = resolvedSteps
+        return response
     }
 
     private func mountedRuntimeSnapshot() -> MountedRuntimeSnapshot {

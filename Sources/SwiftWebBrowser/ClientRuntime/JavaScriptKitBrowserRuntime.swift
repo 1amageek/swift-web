@@ -16,6 +16,7 @@ import Foundation
 #endif
 import JavaScriptKit
 import SwiftHTML
+import SwiftWebStyle
 import Synchronization
 
 public struct JavaScriptKitBrowserDOMHost: BrowserDOMHost, ClientRuntimeAtomicStyleHost {
@@ -144,60 +145,51 @@ public enum JavaScriptKitBrowserRuntime {
         }
     }
 
-    // The mutex serializes the monotonic token across event and timer callbacks.
-    // Only the most recent animation cleanup may tear down the document scope;
-    // otherwise an earlier timer could strip the scope a later animation needs.
-    private static let animationScopeGeneration = Mutex(0)
-
-    /// Applies a batch whose changes an explicit `withAnimation` transaction asked
-    /// to be interpolated. The whole document is made an animation scope for the
-    /// transaction's timing so the existing
-    /// `.swui-animation-scope * { transition: … var(--swui-animation, 0s) }` rule
-    /// animates every change this batch makes; the scope is removed once the
-    /// animation finishes so later, non-animated updates are not interpolated.
+    /// Applies only the affected DOM update, with value-scope overrides.
     public static func apply(
         _ batch: BrowserDOMCommandBatch,
         hydrationIndex: BrowserHydrationIndex,
         animation: TransactionAnimation?
     ) {
-        guard let animation else {
-            apply(batch, hydrationIndex: hydrationIndex)
-            return
+        applyAtomicStyleRules((StyleRegistry.current?.rules() ?? []).map {
+            ClientRuntimeAtomicStyleRule(className: $0.className, body: $0.body)
+        })
+        guard let begin = JSObject.global.__swiftWebBeginDOMUpdate.function,
+              let synchronize = JSObject.global.__swiftWebSynchronizePresentations.function else {
+            preconditionFailure("The matching SwiftWeb DOM update host must be installed")
         }
-        let body: JSValue = document.body
-        let generation = animationScopeGeneration.withLock { value -> Int in
-            value += 1
-            return value
-        }
-        _ = body.classList.add("swui-animation-scope")
-        animationStyleElement().textContent = .string(".swui-animation-scope { --swui-animation: \(animation.css) }")
-        // Commit the scope's transition (with the pre-patch values) before mutating,
-        // so the upcoming property changes start from a state where the transition is
-        // already active and therefore animate.
-        _ = body.offsetHeight.number
-        apply(batch, hydrationIndex: hydrationIndex)
-        let cleanup = JSOneshotClosure { _ in
-            // Only the latest withAnimation owns the scope; an earlier timer must not
-            // tear down a scope a later one is still using.
-            let isLatest = animationScopeGeneration.withLock { $0 == generation }
-            if isLatest {
-                _ = body.classList.remove("swui-animation-scope")
-                animationStyleElement().textContent = .string("")
+        let roots = JSObject.global.Array.function!.new()
+        let descriptors = JSObject.global.Array.function!.new()
+        for command in batch.commands {
+            let target: HTMLNodeID
+            switch command {
+            case .replaceNode(let node, _), .replaceSubtree(let node, _),
+                 .updateText(let node, _), .updateComment(let node, _),
+                 .updateAttributes(let node, _), .setProperty(let node, _, _):
+                target = node
+            case .insertNode(let parent, _, _), .insertHTML(let parent, _, _),
+                 .remove(let parent, _, _), .move(let parent, _, _, _),
+                 .moveKeyed(let parent, _, _):
+                target = parent
             }
-            return .undefined
+            guard let node = resolveDOMNode(target, hydrationIndex: hydrationIndex) else { continue }
+            if case .updateAttributes(_, let attributes) = command,
+               hasMatchingAttributes(node, attributes: attributes) { continue }
+            _ = roots.push!(node)
+            if case .updateAttributes(_, let attributes) = command,
+               let revision = attributes.first(where: { $0.name == "data-swui-animation-revision" })?.value,
+               let css = attributes.first(where: { $0.name == "data-swui-animation" })?.value {
+                let descriptor = JSObject.global.Array.function!.new()
+                _ = descriptor.push!(node, revision, css)
+                _ = descriptors.push!(descriptor)
+            }
         }
-        _ = JSObject.global.setTimeout!(cleanup, motionAdjustedDelay(Double(animation.durationMilliseconds)))
-    }
-
-    private static func animationStyleElement() -> JSObject {
-        if let element = document.getElementById("swui-animation").object {
-            return element
+        guard let finish = begin(roots, descriptors, animation?.css.jsValue ?? .null).function else {
+            preconditionFailure("The DOM update host must return scoped cleanup")
         }
-        let element = document.createElement("style").object!
-        // JSObject dynamic methods are optional callables in the JavaScriptKit fork.
-        _ = element.setAttribute!("id", "swui-animation")
-        _ = document.head.appendChild(element)
-        return element
+        defer { _ = finish() }
+        apply(batch, hydrationIndex: hydrationIndex)
+        _ = synchronize()
     }
 
     private static func apply(
@@ -465,6 +457,7 @@ public enum JavaScriptKitBrowserRuntime {
             guard let name = attribute.name.string,
                   name != HTMLRuntimeMarkers.nodeAttribute,
                   name != HTMLRuntimeMarkers.keyAttribute,
+                  name != "data-swui-motion-target",
                   !names.contains(name)
             else {
                 continue
@@ -483,6 +476,20 @@ public enum JavaScriptKitBrowserRuntime {
         if let internalKey {
             _ = nodeValue.setAttribute(HTMLRuntimeMarkers.keyAttribute, internalKey)
         }
+    }
+
+    private static func hasMatchingAttributes(_ node: JSValue, attributes: [HTMLAttributeRecord]) -> Bool {
+        let names = Set(attributes.map { $0.name })
+        for attribute in attributes {
+            guard node.getAttribute(attribute.name).string == (attribute.value ?? "") else { return false }
+        }
+        let existing: JSValue = node.attributes
+        for index in 0..<Int(existing.length.number ?? 0) {
+            guard let name = existing[index].name.string else { return false }
+            if name != HTMLRuntimeMarkers.nodeAttribute && name != HTMLRuntimeMarkers.keyAttribute
+                && name != "data-swui-motion-target" && !names.contains(name) { return false }
+        }
+        return true
     }
 
     private static func setProperty(

@@ -2,8 +2,8 @@ import SwiftWebUITheme
 import SwiftHTML
 
 /// An animation. Lowers to the timing half of a CSS `transition`
-/// (`<duration> <timing-function> <delay>`), published to a subtree through the
-/// inherited `--swui-animation` custom property. The browser performs the
+/// (`<duration> <timing-function> <delay>`), applied to scoped DOM updates or an
+/// explicit native-presentation policy. The browser performs the
 /// interpolation — there is no Swift-side animation engine.
 public struct Animation: Sendable, Equatable {
     private let timingFunction: TimingFunction
@@ -11,6 +11,9 @@ public struct Animation: Sendable, Equatable {
     private let delaySeconds: Double
 
     private init(timingFunction: TimingFunction, duration: Double, delaySeconds: Double = 0) {
+        precondition(duration.isFinite && duration >= 0, "Animation duration must be finite and nonnegative")
+        precondition(delaySeconds.isFinite, "Animation delay must be finite")
+        precondition(abs(duration) + abs(delaySeconds) < Double(Int.max) / 1000 - 1, "Animation timing exceeds the supported duration")
         self.timingFunction = timingFunction
         self.duration = duration
         self.delaySeconds = delaySeconds
@@ -45,7 +48,8 @@ public struct Animation: Sendable, Equatable {
     }
 
     public static func spring(duration: Double = 0.5, bounce: Double = 0.0) -> Animation {
-        Animation(timingFunction: .spring(bounce: bounce), duration: duration)
+        precondition(bounce.isFinite, "Spring bounce must be finite")
+        return Animation(timingFunction: .spring(bounce: bounce), duration: duration)
     }
 
     public func delay(_ seconds: Double) -> Animation {
@@ -53,7 +57,7 @@ public struct Animation: Sendable, Equatable {
     }
 
     public func speed(_ multiplier: Double) -> Animation {
-        guard multiplier > 0 else { return self }
+        precondition(multiplier.isFinite && multiplier > 0, "Animation speed must be finite and positive")
         return Animation(
             timingFunction: timingFunction,
             duration: duration / multiplier,
@@ -62,7 +66,7 @@ public struct Animation: Sendable, Equatable {
     }
 
     /// The `transition` shorthand tail (`<duration> <timing-function> <delay>`),
-    /// used as the value of the inherited `--swui-animation` custom property.
+    /// used by the DOM update owner and native-presentation policy.
     var cssValue: String {
         "\(Self.seconds(duration)) \(timingFunction.cssValue) \(Self.seconds(delaySeconds))"
     }
@@ -70,7 +74,7 @@ public struct Animation: Sendable, Equatable {
     /// Total wall-clock length (delay + duration) in milliseconds. Used by the
     /// runtime to time a removal transition before it detaches the node.
     var totalDurationMilliseconds: Int {
-        Int(((duration + delaySeconds) * 1000).rounded())
+        Int((max(0, duration + delaySeconds) * 1000).rounded())
     }
 
     private static func seconds(_ value: Double) -> String {

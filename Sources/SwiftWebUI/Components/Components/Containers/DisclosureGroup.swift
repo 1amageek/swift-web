@@ -52,7 +52,7 @@ public struct DisclosureGroup<Label: Component, Content: Component>: AttributeCo
             "details",
             attributes: mergedAttributes(
                 class: "swui-disclosure-group \(MaterialClass.material) \(MaterialClass.regular)",
-                extra: openAttributes + attributes
+                extra: openAttributes + toggleAttributes + attributes
             )
         ) {
             Element("summary", attributes: summaryAttributes) {
@@ -84,13 +84,16 @@ public struct DisclosureGroup<Label: Component, Content: Component>: AttributeCo
     }
 
     private var summaryAttributes: [HTMLAttribute] {
-        var result: [HTMLAttribute] = [.class("swui-disclosure-summary")]
-        if let isExpanded {
-            result.append(.onClick {
-                isExpanded.wrappedValue.toggle()
-            })
-        }
-        return result
+        [.class("swui-disclosure-summary")]
+    }
+
+    private var toggleAttributes: [HTMLAttribute] {
+        guard let isExpanded else { return [] }
+        return [.event("toggle") { event in
+            guard let state = event["open"] else { return }
+            let expanded = state == "true"
+            if isExpanded.wrappedValue != expanded { isExpanded.wrappedValue = expanded }
+        }]
     }
 }
 

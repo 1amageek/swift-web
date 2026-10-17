@@ -63,6 +63,31 @@ against the private owner; it cannot create new work after detachment.
 
 ## Contracts and Invariants
 
+- A State mutation captures its synchronous transaction timing. Reconciliation
+  applies SwiftHTML ordered steps, rebasing each against the preceding index.
+  An unanimated mutation cannot inherit a different closure's animation.
+- Registered component bridges return rebased, runtime-only steps to the bundle
+  owner. Its exclusive access gate validates lifecycle and installs styles before
+  applying those steps. Synchronous and asynchronous dispatch share that owner;
+  no component applies DOM changes before bundle admission. The response's
+  commandBatch remains a complete final-state diff for non-DOM consumers; steps
+  are not a second browser wire protocol. Applied responses prevent JS replay.
+- Value-animation descriptors are compared before a batch changes the DOM.
+  Changed inner scopes override outer scopes; unchanged scopes do not override
+  the update transaction. Initial SSR/bootstrap is never an animated update.
+- Interpolation belongs to affected DOM elements, never document.body. Browser
+  CSS computes valid property keyframes; owned effects are scoped to the update.
+  Temporary timing is removed synchronously, and interrupted owned effects are
+  cancelled/retargeted only for affected elements. Reduced motion is checked at
+  application time. No animation frame calls back into Swift or the server.
+- Bound popovers consume desired state at bootstrap and after patches. Native
+  toggle payloads include actual open/newState; equal binding values are no-ops.
+  A failed host application invalidates the session rather than silently retrying
+  against a partially changed DOM; callers must rebootstrap.
+  The existing access-gate rejection is distinct: it retains the previous
+  reconciliation owner and releases operation ownership, preserving callback
+  reentry rejection and subsequent dispatch behavior.
+
 | Concern | Assumption | Guarantee |
 |---|---|---|
 | Callback owner | A callback can outlive the call that installed it. | It retains private state only, never a public wrapper. |

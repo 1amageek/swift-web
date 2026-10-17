@@ -216,17 +216,18 @@ Button("Toggle") {
 
 | API | How it lowers |
 |---|---|
-| `.animation(_:value:)` | A `.swui-animation-scope` wrapper publishes an inherited `--swui-animation` custom property; descendants transition on it. |
+| `.animation(_:value:)` | Compares the Equatable, Sendable value at its render identity. Only a changed value supplies timing to that update's subtree. First render and equal values do not opt into animation. A changed nil scope suppresses inherited timing. |
 | `.transition(_:)` | Insertion uses CSS `@starting-style`; removal animates before the runtime detaches the node. Presets: `.opacity`, `.scale`, `.move(edge:)`, `.slide`, `.offset`, plus `.asymmetric` / `.combined`. |
-| `withAnimation(_:_:)` | Records the animation on the update's transaction; the runtime makes the document a temporary animation scope for that update. Per-event granularity: the last call in one event wins for the whole update. |
+| `withAnimation(_:_:)` | Captures timing for state mutations inside the synchronous closure. Ordered timing groups do not animate unrelated updates. Nested/nil scopes and throwing closures restore the caller's transaction; the closure's return value is preserved. |
+| `.presentationAnimation(_:)` | Explicit web-native open/close timing for uncontrolled Popover and DisclosureGroup, including SSR without client WASM. It is not a value-change observer. |
 
 `Animation` exposes `.easeInOut` / `.easeIn` / `.easeOut` / `.linear` / `.spring`
 (and their `duration:` / `bounce:` forms) plus `.delay(_:)` and `.speed(_:)`.
 Springs lower to a sampled CSS `linear()` easing. `prefers-reduced-motion` is
 honored automatically.
 
-The same modifiers also animate native presentation without client WASM:
-an animation scope supplies timing to `Popover`, hover popovers and native
+Use `.presentationAnimation(_:)` for native presentation without client WASM:
+the policy supplies timing to `Popover`, hover popovers and native
 `details`; `DisclosureGroup` additionally interpolates content height when the
 browser supports intrinsic-size transitions. A transition wrapping `Popover`
 or `DisclosureGroup` supplies its insertion/removal effects for open/close.
@@ -234,5 +235,9 @@ An explicit transition animation takes precedence over inherited timing.
 Popover transforms apply to contents, preserving anchor positioning; closing
 content stops receiving pointer input while its exit finishes. Native controls
 remain usable when a browser cannot interpolate the relevant CSS properties.
-This does not change the existing value-parameter or per-event transaction
-semantics above. See [Native presentation](NativePresentation/DESIGN.md).
+Bound `.popover(isPresented:arrowEdge:content:)` and DisclosureGroup require
+hydration for programmatic updates and write the actual native toggle state
+back into their Binding. Value-driven animation requires the SwiftWeb DOM host;
+the public serialized response retains its final-state batch for non-DOM hosts.
+This is a documented SwiftUI-shaped subset, not source compatibility with every
+SwiftUI animation overload. See [Native presentation](NativePresentation/DESIGN.md).

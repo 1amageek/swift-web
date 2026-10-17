@@ -14,7 +14,7 @@ including the distinction between Actor hosts, invocation executors, and
 external resources. Ordinary HTTP routes and Server Actions retain their own
 contracts.
 
-The package root has seven directly maintained design children:
+The package root has eight directly maintained design children:
 
 - [CLI contract](Sources/SwiftWebCLI/DESIGN.md) owns command and application selection.
 - [Package generation](Sources/SwiftWebDevelopment/PackageGeneration/DESIGN.md)
@@ -27,6 +27,8 @@ The package root has seven directly maintained design children:
   SwiftWeb-facing Distributed Actor boundary.
 - [Client runtime](Sources/SwiftWebBrowser/ClientRuntime/DESIGN.md) owns
   browser callback scheduling, state reconciliation, and terminal detachment.
+- [Browser host](Sources/SwiftWebBrowser/Runtime/DESIGN.md) owns browser event
+  payloads and update-scoped interpolation.
 - [UI components](Sources/SwiftWebUI/Components/DESIGN.md) owns component and
   modifier authoring, including native presentation animation lowering.
 
@@ -56,6 +58,7 @@ proof boundary.
 | [Development server](Sources/SwiftWebDevelopment/DevServer/DESIGN.md) | child | Generated-input and Native-worker convergence | Owns development transitions | Preserve compiler inputs owned by an active transition. |
 | [Actor integration](Sources/SwiftWebRuntime/Actors/DESIGN.md) | child | Distributed Actor interface, destination substitution, binding, and host policy | Owns the Actor connection policy | Runtime ownership remains in the standalone package; examples do not imply shipped adapters. |
 | [Client runtime](Sources/SwiftWebBrowser/ClientRuntime/DESIGN.md) | child | Callback scheduling and lifetime | Owns browser runtime execution | Recheck detachment and profile parity when lifecycle changes. |
+| [Browser host](Sources/SwiftWebBrowser/Runtime/DESIGN.md) | child | Event and DOM update platform adapter | Owns browser interpolation | Serve matching host and client assets. |
 | [UI components](Sources/SwiftWebUI/Components/DESIGN.md) | child | Component/modifier authoring and native presentation | Owns SSR animation lowering | Native toggles remain browser-owned, independent of hydration. |
 | [SwiftWebDevelopment facade](Sources/SwiftWebDevelopment/Facade/README.md) | used by child | CLI-facing development lifecycle | Exposes development orchestration | The facade does not own generated source contents. |
 | [SwiftWebCore](Sources/SwiftWebRuntime/Core/README.md) | constituent module | Rendering and request/runtime boundary | Composes application behavior | Keep host and browser ownership separate. |
@@ -68,7 +71,7 @@ proof boundary.
 ```mermaid
 flowchart TD
   App["Application Package.swift"] --> Graph["Resolved SwiftPM graph"]
-  Graph --> HTML["SwiftHTML 0.16.x"]
+  Graph --> HTML["SwiftHTML scoped-mutation revision"]
   Graph --> Actor["swift-actor-system 0.2.x"]
   Graph --> TLS["swift-tls 2.1.x + swift-tls-nio 0.1.x"]
   Graph --> Modules["SwiftWeb modules"]

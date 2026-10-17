@@ -16,6 +16,7 @@ package enum SwiftWebWasmRuntimeHostScript {
       "change",
       "submit",
       "close",
+      "toggle",
       "keydown",
       "keyup",
       "focus",
@@ -41,6 +42,8 @@ package enum SwiftWebWasmRuntimeHostScript {
     ];
 
     const swiftWebJavaScriptKitRuntimeModules = new Map();
+
+    \#(BrowserAnimationUpdates.source)
 
     async function swiftWebLoadJavaScriptKitRuntime(path) {
       if (!swiftWebJavaScriptKitRuntimeModules.has(path)) {
@@ -793,6 +796,7 @@ package enum SwiftWebWasmRuntimeHostScript {
           this.hydrationIndex = response.hydrationIndex;
         }
         this.bootstrappedBundleIDs.add(rawBundleID);
+        synchronizeBoundPopovers();
         for (const loadedBundleID of this.loadedBundleIDs) {
           if (loadedBundleID !== rawBundleID && this.assetPathForBundleID(loadedBundleID) === assetPath) {
             this.bootstrappedBundleIDs.add(loadedBundleID);
@@ -2521,7 +2525,10 @@ package enum SwiftWebWasmRuntimeHostScript {
         inputType: "inputType" in event ? event.inputType : null,
         clientX: "clientX" in event ? event.clientX : null,
         clientY: "clientY" in event ? event.clientY : null,
-        metadata: {}
+        metadata: {
+          ...("newState" in event ? {newState: event.newState} : {}),
+          ...(event.target instanceof HTMLDetailsElement ? {open: String(event.target.open)} : {})
+        }
       };
     }
 

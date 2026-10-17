@@ -7,23 +7,28 @@ Parent: [UI components](../DESIGN.md). Children: none.
 
 ## Responsibilities and Boundaries
 
-Existing AnimationModifier and TransitionModifier register one deduplicated
-stylesheet. Native controls consume their inherited timing/effect properties.
-No event listener, timer, mutable state, hydration or new public API is added.
-The browser still owns open state, light-dismiss, focus and accessibility.
+Value animation emits a structural comparison revision and timing descriptor,
+not a permanent subtree transition. The DOM owner applies it only when that
+revision changes. presentationAnimation is an explicitly web-specific policy
+for browser-owned controls without hydrated Swift state; it is not a substitute
+for animation(_:value:). TransitionModifier owns insertion/removal effects.
+Bound controls synchronize native toggle events into Binding, and runtime
+updates back into native state. Unbound controls remain usable with SSR alone.
 
 ## Related Designs
 
 | Design | Relationship | Contract Used | Summary | Cautions |
 |---|---|---|---|---|
-| [UI components](../DESIGN.md) | parent | Existing animation/transition authoring | Supplies scoped timing and effects. | Value/per-event semantics are unchanged, not newly SwiftUI-equivalent. |
+| [UI components](../DESIGN.md) | parent | Animation/transition authoring | Supplies scoped timing and effects. | Supported SwiftUI-shaped APIs are a semantic subset, not all SwiftUI. |
 | [Client runtime](../../../SwiftWebBrowser/ClientRuntime/DESIGN.md) | coordinates with | Existing transition markers and removal lifecycle | Client insert/remove remains separate. | Do not intercept native toggles. |
 
 ## Architecture
 
 ```text
-.animation(_:value:) / .transition(_:) -> inherited timing/effect variables
-    -> native popover/details open state -> CSS interpolation -> browser paint
+animation(_:value:) -> comparison revision -> update-scoped DOM interpolation
+withAnimation -> mutation transaction -> ordered update-scoped interpolation
+presentationAnimation / transition -> native open state -> CSS interpolation
+Binding <-> native toggle event / requested native state
 ```
 
 ## Contracts and Invariants
@@ -34,26 +39,44 @@ The browser still owns open state, light-dismiss, focus and accessibility.
   container. Direct popover transition wrappers add no layout box. Disclosure
   wrappers retain generic conditional insertion/removal behavior. Summary
   controls are never hidden or transformed by content transitions.
-- An explicit transition animation takes precedence over inherited animation;
-  otherwise existing animation timing is used. A nil animation uses zero timing.
+- Equal comparison values and first rendering add no animation. A changed value
+  overrides the inherited transaction only inside its subtree; nested changed
+  scopes win, including nil. Comparison uses Equatable, not hash/description.
+- withAnimation establishes a synchronous TaskLocal transaction, restores the
+  outer context on return or throw, and returns/rethrows the closure result.
+  Timing is captured by each State mutation; other mutations are not included.
+  Its timing expires when the synchronous body exits, so an inherited TaskLocal
+  reference cannot animate later asynchronous work.
+- presentationAnimation(nil) disables native motion in its policy subtree.
+  Explicit transition timing takes precedence over presentation policy.
+- popover(isPresented:arrowEdge:content:) presents from its bound Boolean;
+  Escape/light-dismiss writes false. Top arrowEdge places the panel below its
+  anchor. The ID-based native adapter remains supported.
+- DisclosureGroup observes the native toggle event's actual state, not a second
+  click inversion. Programmatic and user updates converge without event loops.
 - Closing content cannot receive pointer input during visual exit. Reopening
   reverses CSS state without delayed application callbacks removing new content.
 - Reduced-motion disables added transitions, including pseudo-element height;
   SSR content and native controls remain available without JavaScript.
 - Unsupported discrete/intrinsic-size capabilities retain native operation;
   smooth exit/height interpolation is capability-dependent, not emulated.
-- Existing generic conditional insertion/removal, identity transitions,
-  value-parameter behavior and event-wide withAnimation are not redesigned.
+- Bound APIs require hydration for programmatic control. SSR emits content and
+  desired state, but bootstrap is required to open a bound popover. Unbound
+  controls remain usable without a client runtime.
 
 ## State, Ownership, and Lifecycle
 
-Swift inputs and the stylesheet are immutable. Each browser document owns native
-open state and CSS transition lifetime. No shared-state synchronization changes.
+Swift inputs and stylesheet are immutable. SwiftHTML owns comparison memory and
+mutation records with common Mutex isolation. The browser owns native open state;
+the client runtime owns update-scoped interpolation and effect lifetime.
 
 ## Failure, Concurrency, and Constraints
 
 Browser feature support bounds interpolation, not content availability.
 No network request or server mutation is generated by a native toggle.
+Duration is finite/nonnegative; speed finite/positive; delay and spring bounce
+finite. Invalid values fail preconditions, not silent fallback. CSS spring
+lowering is an approximation, not SwiftUI's physical spring solver.
 
 ## Verification and Change Impact
 
