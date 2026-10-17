@@ -14,7 +14,7 @@ including the distinction between Actor hosts, invocation executors, and
 external resources. Ordinary HTTP routes and Server Actions retain their own
 contracts.
 
-The package root has six directly maintained design children:
+The package root has seven directly maintained design children:
 
 - [CLI contract](Sources/SwiftWebCLI/DESIGN.md) owns command and application selection.
 - [Package generation](Sources/SwiftWebDevelopment/PackageGeneration/DESIGN.md)
@@ -27,6 +27,8 @@ The package root has six directly maintained design children:
   SwiftWeb-facing Distributed Actor boundary.
 - [Client runtime](Sources/SwiftWebBrowser/ClientRuntime/DESIGN.md) owns
   browser callback scheduling, state reconciliation, and terminal detachment.
+- [UI components](Sources/SwiftWebUI/Components/DESIGN.md) owns component and
+  modifier authoring, including native presentation animation lowering.
 
 The independent [Storyboard repository](https://github.com/1amageek/swift-web-storyboard)
 consumes SwiftWeb products and owns its application, catalog, and tests.
@@ -54,6 +56,7 @@ proof boundary.
 | [Development server](Sources/SwiftWebDevelopment/DevServer/DESIGN.md) | child | Generated-input and Native-worker convergence | Owns development transitions | Preserve compiler inputs owned by an active transition. |
 | [Actor integration](Sources/SwiftWebRuntime/Actors/DESIGN.md) | child | Distributed Actor interface, destination substitution, binding, and host policy | Owns the Actor connection policy | Runtime ownership remains in the standalone package; examples do not imply shipped adapters. |
 | [Client runtime](Sources/SwiftWebBrowser/ClientRuntime/DESIGN.md) | child | Callback scheduling and lifetime | Owns browser runtime execution | Recheck detachment and profile parity when lifecycle changes. |
+| [UI components](Sources/SwiftWebUI/Components/DESIGN.md) | child | Component/modifier authoring and native presentation | Owns SSR animation lowering | Native toggles remain browser-owned, independent of hydration. |
 | [SwiftWebDevelopment facade](Sources/SwiftWebDevelopment/Facade/README.md) | used by child | CLI-facing development lifecycle | Exposes development orchestration | The facade does not own generated source contents. |
 | [SwiftWebCore](Sources/SwiftWebRuntime/Core/README.md) | constituent module | Rendering and request/runtime boundary | Composes application behavior | Keep host and browser ownership separate. |
 | [Adapter contract](docs/AdapterContract.md) | coordinates with | Schema-3 discovery and service bindings | Supplies build/deploy composition | A Service build unit is not automatically an Actor API. |

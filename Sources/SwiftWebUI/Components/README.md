@@ -224,3 +224,15 @@ Button("Toggle") {
 (and their `duration:` / `bounce:` forms) plus `.delay(_:)` and `.speed(_:)`.
 Springs lower to a sampled CSS `linear()` easing. `prefers-reduced-motion` is
 honored automatically.
+
+The same modifiers also animate native presentation without client WASM:
+an animation scope supplies timing to `Popover`, hover popovers and native
+`details`; `DisclosureGroup` additionally interpolates content height when the
+browser supports intrinsic-size transitions. A transition wrapping `Popover`
+or `DisclosureGroup` supplies its insertion/removal effects for open/close.
+An explicit transition animation takes precedence over inherited timing.
+Popover transforms apply to contents, preserving anchor positioning; closing
+content stops receiving pointer input while its exit finishes. Native controls
+remain usable when a browser cannot interpolate the relevant CSS properties.
+This does not change the existing value-parameter or per-event transaction
+semantics above. See [Native presentation](NativePresentation/DESIGN.md).

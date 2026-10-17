@@ -1,5 +1,6 @@
 import SwiftWebUITheme
 import SwiftHTML
+import SwiftWebStyle
 
 /// Wraps a conditionally-present view so it animates on insertion and removal.
 ///
@@ -20,6 +21,7 @@ public struct TransitionModifier: ComponentModifier {
         if transition.isIdentity {
             content
         } else {
+            let _ = StyleRegistry.current?.registerStylesheet(NativePresentationStyle.css)
             Element("div", attributes: attributes) {
                 content
             }
@@ -42,8 +44,10 @@ public struct TransitionModifier: ComponentModifier {
         }
         if let origin = transition.transformOrigin {
             style.append(.custom("transform-origin", origin))
+            style.append(.custom("--swui-presentation-origin", origin))
         }
         style.append(.custom("--swui-transition", animation.cssValue))
+        style.append(.custom("--swui-presentation-animation", transition.transitionAnimation?.cssValue ?? "initial"))
         return [
             .class("swui-transition"),
             styleAttribute(style),
@@ -59,7 +63,8 @@ public struct TransitionModifier: ComponentModifier {
 
 public extension Component {
     /// Associates a transition with this view's insertion and removal while it is
-    /// conditionally present in its container.
+    /// conditionally present in its container. When wrapping a native popover
+    /// or details control, the same effects apply to its content on open/close.
     func transition(_ transition: AnyTransition) -> ModifiedContent {
         modifier(TransitionModifier(transition))
     }

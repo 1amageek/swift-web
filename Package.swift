@@ -202,7 +202,7 @@ let package = Package(
             name: "SwiftWebUI",
             dependencies: swiftWebUIDependencies,
             path: "Sources/SwiftWebUI/Components",
-            exclude: ["README.md"],
+            exclude: ["README.md", "DESIGN.md", "NativePresentation/DESIGN.md"],
             swiftSettings: swiftWebSwiftSettings
         ),
         .target(
@@ -384,7 +384,7 @@ let package = Package(
             name: "SwiftWebUI",
             dependencies: swiftWebUIDependencies,
             path: "Sources/SwiftWebUI/Components",
-            exclude: ["README.md"],
+            exclude: ["README.md", "DESIGN.md", "NativePresentation/DESIGN.md"],
             swiftSettings: swiftWebSwiftSettings
         ),
         .target(

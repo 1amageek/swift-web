@@ -1,5 +1,6 @@
 import SwiftWebUITheme
 import SwiftHTML
+import SwiftWebStyle
 
 /// Publishes a `--swui-animation` custom property over a subtree. Components read
 /// it through `transition: … var(--swui-animation, …)`, so a state change patched
@@ -15,6 +16,7 @@ public struct AnimationModifier: ComponentModifier {
 
     @ComponentBuilder
     public func content(_ content: ModifierContent) -> some Component {
+        let _ = StyleRegistry.current?.registerStylesheet(NativePresentationStyle.css)
         div(.class("swui-animation-scope"), styleAttribute(.custom("--swui-animation", cssValue))) {
             content
         }
@@ -33,7 +35,8 @@ public extension Component {
     /// The web lowering publishes the animation as the inherited
     /// `--swui-animation` custom property; any animatable property a descendant
     /// changes while it is in scope is interpolated by the browser. `value` is
-    /// kept for SwiftUI API parity.
+    /// kept for SwiftUI API parity. Native popover and details state changes
+    /// also consume this timing without requiring a client runtime.
     func animation(
         _ animation: Animation?,
         value: some Equatable
