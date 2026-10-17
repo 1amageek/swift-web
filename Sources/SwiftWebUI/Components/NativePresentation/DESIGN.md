@@ -31,7 +31,8 @@ The browser still owns open state, light-dismiss, focus and accessibility.
 - Opt-in scopes animate native popover opacity and details content opacity.
   DisclosureGroup additionally interpolates intrinsic height where supported.
 - Transition effects apply to panel contents, never the positioned popover
-  container. Direct native transition wrappers add no layout box. Summary
+  container. Direct popover transition wrappers add no layout box. Disclosure
+  wrappers retain generic conditional insertion/removal behavior. Summary
   controls are never hidden or transformed by content transitions.
 - An explicit transition animation takes precedence over inherited animation;
   otherwise existing animation timing is used. A nil animation uses zero timing.

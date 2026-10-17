@@ -3,8 +3,8 @@ import SwiftWebStyle
 enum NativePresentationStyle {
     static let css = """
     /* SwiftWeb native presentation */
-    .swui-transition:has(> :is([popover], details)),
-    .swui-transition:has(> .swui-animation-scope > :is([popover], details)) {
+    .swui-transition:has(> [popover]),
+    .swui-transition:has(> .swui-animation-scope > [popover]) {
       display: contents;
     }
     @media (prefers-reduced-motion: no-preference) {

@@ -27,6 +27,7 @@ struct NativePresentationTests {
         #expect(html.contains("::details-content"))
         #expect(html.contains("interpolate-size: allow-keywords"))
         #expect(html.contains("--swui-presentation-timing"))
+        #expect(!html.contains(".swui-transition:has(> :is([popover], details))"))
         #expect(html.components(separatedBy: "/* SwiftWeb native presentation */").count == 2)
         #expect(!html.contains("<script"))
         if let path = ProcessInfo.processInfo.environment["SWIFTWEB_NATIVE_MOTION_FIXTURE"] {
@@ -94,6 +95,7 @@ struct NativePresentationTests {
                 .transition(.scale(0.9))
             }
             div(.id("destination")) { "Destination" }
+            Element("button", attributes: [.id("verify-conditional-exit")]) { "Verify conditional disclosure exit" }
         }
     }
 }
