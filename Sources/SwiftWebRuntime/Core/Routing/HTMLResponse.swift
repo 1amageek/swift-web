@@ -1,4 +1,5 @@
 import SwiftWebBrowserRuntime
+import SwiftWebActors
 import SwiftHTML
 import SwiftWebStyle
 
@@ -45,11 +46,18 @@ extension HTMLDocument {
                 body: .init(string: html)
             )
         case .wasm(let wasmRuntime):
-            #if hasFeature(Embedded)
-            _ = wasmRuntime
-            throw EmbeddedProfileError.clientRuntimeInjectionUnavailable
-            #else
             let fullHydrationIndex = BrowserHydrationIndexExporter().export(artifact)
+            #if hasFeature(Embedded)
+            guard !fullHydrationIndex.components.contains(where: { $0.typeName == "EmbeddedType" }) else {
+                throw EmbeddedProfileError.clientComponentIdentityUnavailable
+            }
+            guard !artifact.hydration.components.flatMap({ $0.stateSlots }).contains(where: { $0.valueType == "EmbeddedType" }) else {
+                throw EmbeddedProfileError.clientStateIdentityUnavailable
+            }
+            guard !artifact.diagnostics.contains(where: { $0.code == .clientEnvironmentSnapshotEncodingFailed }) else {
+                throw EmbeddedProfileError.clientEnvironmentSnapshotUnavailable
+            }
+            #endif
             let clientHydrationIndex = SwiftWebClientHydrationIndexPruner.prune(fullHydrationIndex)
             let manifest = SwiftWebWasmClientManifestBuilder.manifest(
                 from: artifact,
@@ -58,7 +66,7 @@ extension HTMLDocument {
             let descriptor = SwiftWebClientRuntimeDescriptor(
                 mode: .wasm,
                 hydrationIndex: clientHydrationIndex,
-                documentNodeIDUpperBound: fullHydrationIndex.nodes.map(\.id.rawValue).max(),
+                documentNodeIDUpperBound: fullHydrationIndex.nodes.map { $0.id.rawValue }.max(),
                 manifest: manifest,
                 wasm: wasmRuntime,
                 security: request.clientSecurityDescriptor,
@@ -80,7 +88,6 @@ extension HTMLDocument {
                 headers: developmentHooks.htmlHeaders(),
                 body: .init(string: html)
             )
-            #endif
         }
     }
 }
@@ -89,5 +96,9 @@ extension HTMLDocument {
 /// cannot provide. Surfaced as an error so the failure is explicit instead
 /// of a silently degraded page.
 public enum EmbeddedProfileError: Error {
+    @available(*, deprecated, message: "Named client components with explicit snapshots support Embedded SSR injection")
     case clientRuntimeInjectionUnavailable
+    case clientComponentIdentityUnavailable
+    case clientStateIdentityUnavailable
+    case clientEnvironmentSnapshotUnavailable
 }

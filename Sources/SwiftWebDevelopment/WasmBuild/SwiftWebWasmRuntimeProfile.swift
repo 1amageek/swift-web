@@ -25,9 +25,11 @@ public enum SwiftWebWasmRuntimeProfile: String, Sendable, Equatable {
         case .standard:
             swiftSDKName == SwiftWebWasmToolchain.defaultSwiftSDKName
                 || swiftSDKName == SwiftWebWasmToolchain.releaseSwiftSDKName
+                || swiftSDKName == SwiftWebWasmToolchain.patchReleaseSwiftSDKName
         case .embedded:
             swiftSDKName == SwiftWebWasmToolchain.defaultEmbeddedSwiftSDKName
                 || swiftSDKName == SwiftWebWasmToolchain.releaseEmbeddedSwiftSDKName
+                || swiftSDKName == SwiftWebWasmToolchain.patchReleaseEmbeddedSwiftSDKName
         }
     }
 }

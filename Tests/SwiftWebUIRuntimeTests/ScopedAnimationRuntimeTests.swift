@@ -74,8 +74,13 @@ private final class PresentationRecordingHost: ClientRuntimeAtomicStyleHost {
                 if case .updateText(_, "1:1") = $0 { return true }; return false
             }
         })
-        _ = entrypoint.shutdown()
+        var status = entrypoint.shutdown()
         let shutdownDeadline = ContinuousClock.now + .seconds(5)
+        while status == 2, ContinuousClock.now < shutdownDeadline {
+            await Task.yield()
+            status = entrypoint.shutdown()
+        }
+        #expect(status == 3 || status == 0)
         while entrypoint.shutdownStatus() == 3, ContinuousClock.now < shutdownDeadline {
             try await Task.sleep(for: .milliseconds(1))
         }

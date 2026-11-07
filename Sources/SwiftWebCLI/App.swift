@@ -82,6 +82,8 @@ struct CommandLineInterface {
             try XcodeCommand.parse(parser).run()
         case "build":
             try await LifecycleCommand.parse(parser, operation: .build).run()
+        case "browser-assets":
+            try BrowserAssetsCommand.parse(parser).run()
         case "clean":
             try CleanCommand.parse(parser).run()
         case "dev":
@@ -105,6 +107,7 @@ struct CommandLineInterface {
               sweb prepare [--package-path <directory>] [--environment <name>] [--runtime standard|embedded]
               sweb xcode [--package-path <directory>] [--product <name>] [--no-open]
               sweb build [--package-path <directory>] [--environment <name>] [--runtime standard|embedded]
+              sweb browser-assets [--package-path <directory>] --output <static-root>
               sweb clean [--package-path <directory>] [--storyboard] [--swiftpm] [--all]
               sweb dev [--package-path <directory>] [--environment <name>] [--host <host>] [--port <port>]
               sweb deploy [--package-path <directory>] [--environment <name>] [--runtime standard|embedded]
@@ -115,6 +118,7 @@ struct CommandLineInterface {
               prepare     Resolve and materialize every configured application environment.
               xcode       Materialize generated packages and open the dev package in Xcode.
               build       Build the selected environment without changing remote state.
+              browser-assets Export the matching browser host and JavaScriptKit scripts for a static host.
               clean       Remove SwiftWeb generated build artifacts. Pass --swiftpm to remove the package .build too.
               dev         Run a SwiftWeb app with rebuild, server restart, and dev browser updates on changes.
               deploy      Verify and deploy the selected environment.

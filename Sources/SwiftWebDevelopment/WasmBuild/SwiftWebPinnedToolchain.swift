@@ -17,9 +17,9 @@ public enum SwiftWebPinnedToolchain {
         let version = try versionOutput(from: swiftExecutableURL)
         try validate(version: version, executable: swiftExecutableURL)
 
-        let usesReleaseCompiler = Self.isOfficialSwift64Release(version)
-        let usesReleaseSDK = sdkName.hasPrefix("swift-6.4.0-RELEASE_")
-        guard usesReleaseCompiler == usesReleaseSDK else {
+        let expectedSDK = Self.releaseVersion(version).map { "swift-\($0)-RELEASE_wasm" }
+            ?? "\(snapshotTag)_wasm"
+        guard sdkName == expectedSDK || sdkName == expectedSDK + "-embedded" else {
             throw SwiftWebWasmBuildError.swiftToolchainSDKMismatch(
                 executable: swiftExecutableURL,
                 sdkName: sdkName,
@@ -52,19 +52,26 @@ public enum SwiftWebPinnedToolchain {
 
     private static func validate(version: String, executable: URL) throws {
         let usesPinnedSnapshot = version.contains(compilerCommit)
-        let usesSwift64Release = Self.isOfficialSwift64Release(version)
+        let usesSwift64Release = Self.releaseVersion(version) != nil
         guard usesPinnedSnapshot || usesSwift64Release else {
             throw SwiftWebWasmBuildError.swiftToolchainMismatch(
                 executable: executable,
-                expectedSnapshot: "Swift 6.4.0 release or \(snapshotTag)",
-                expectedCompilerCommit: "Apple Swift 6.4.0 or \(compilerCommit)",
+                expectedSnapshot: "Swift 6.4.0/6.4.1 release or \(snapshotTag)",
+                expectedCompilerCommit: "Official Swift 6.4.0/6.4.1 or \(compilerCommit)",
                 actualVersion: version
             )
         }
     }
 
-    private static func isOfficialSwift64Release(_ version: String) -> Bool {
-        version.contains("Apple Swift version 6.4 (swiftlang-6.4.0.")
-            || version.contains("Apple Swift version 6.4 (swift-6.4-RELEASE)")
+    private static func releaseVersion(_ version: String) -> String? {
+        if version.contains("Swift version 6.4.1 (swift-6.4.1-RELEASE)") {
+            return "6.4.1"
+        }
+        if version.contains("Apple Swift version 6.4 (swiftlang-6.4.0.")
+            || version.contains("Swift version 6.4 (swift-6.4-RELEASE)")
+            || version.contains("Swift version 6.4 (swift-6.4.0-RELEASE)") {
+            return "6.4.0"
+        }
+        return nil
     }
 }

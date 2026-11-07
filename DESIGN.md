@@ -94,7 +94,7 @@ profile from the resolved checkouts; they do not link the host-only graph.
 | SwiftPM graph | SwiftPM provides the dependency topology and checkout paths, and `Package.resolved` provides source-control pins | Remote adapter requirements materialize as exact versions or exact immutable revisions, never silently as checkout paths. Local paths remain limited to explicit local development and the generated application's own root composition. |
 | Adapter Swift module references | A generated launcher may import a module whose identifier is shadowed by an application or service type | The adapter materializer applies the collision-only launcher alias contract from [Adapter contract](docs/AdapterContract.md); original package/module identity, Actor/schema identity, and non-colliding source semantics remain unchanged. |
 | Platform | The host is macOS 26.2 or newer | The package and generated host consumers use the same minimum platform. |
-| Toolchain | A build selects either the pinned snapshot or the explicit Swift 6.4.0 release with matching SDKs | Host, standard WASM, and Embedded WASM evidence is attributed only to its selected tuple. |
+| Toolchain | A build selects the pinned snapshot or explicit Swift 6.4.0/6.4.1 release with matching SDKs | Host, standard WASM, and Embedded WASM evidence is attributed only to its selected tuple. |
 | Actor source ownership | SwiftPM resolves `swift-actor-system` | SwiftWeb has no vendored Actor source tree; generation mirrors the resolved checkout. |
 | WASM projection | The selected profile supplies its required actor targets | Standard uses `ActorSystemCore` plus `ActorSystemDistributed`; Embedded uses `ActorSystemCore` plus `ActorSystemEmbedded`. |
 | Actor call policy | swift-actor-system supplies immutable initializer defaults and task-scoped `ActorCallOptions` | A scoped value can drive a generated call deadline without mutating SwiftWeb's shared Embedded actor system; `.defaults`, nesting, parallel requests, errors, and cancellation preserve the lower-level scope contract. |
@@ -179,3 +179,11 @@ Browser E2E is bounded; cloud deployment is not part of the 0.13.0 proof.
 Changes to a child contract require rechecking this master and the directly
 dependent module designs. Full release integration additionally proves the
 public version graph and remote release targets.
+
+## Embedded browser composition — 2026-11-07
+The Calendar integration adds external client-asset descriptor injection and a
+scene-bound Embedded Actor forwarding gateway. The [Browser Runtime](Sources/SwiftWebBrowser/Runtime/DESIGN.md)
+and [Actors](Sources/SwiftWebRuntime/Actors/DESIGN.md) own those contracts and
+behavioral gates. Existing Native behavior, domain methods and transport wire
+identities remain compatible. This work does not change the repository's default
+toolchain selector; integration tests explicitly select the matching 6.4.1 tuple.

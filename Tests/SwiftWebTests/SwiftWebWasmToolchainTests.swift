@@ -5,6 +5,41 @@ import Testing
 @Suite
 struct SwiftWebWasmToolchainTests {
     @Test
+    func officialPatchReleaseRequiresItsExactSDK() throws {
+        let root = try temporaryDirectory()
+        defer { removeTemporaryDirectory(root) }
+        let swift = try writeExecutable(
+            output: "Apple Swift version 6.4.1 (swift-6.4.1-RELEASE)",
+            at: root.appendingPathComponent("swift")
+        )
+        try SwiftWebPinnedToolchain.validate(swiftExecutableURL: swift)
+        for sdk in ["swift-6.4.1-RELEASE_wasm", "swift-6.4.1-RELEASE_wasm-embedded"] {
+            try SwiftWebPinnedToolchain.validate(swiftExecutableURL: swift, matchingSDKName: sdk)
+        }
+        for sdk in ["swift-6.4.0-RELEASE_wasm", SwiftWebWasmToolchain.defaultSwiftSDKName, "unknown_wasm"] {
+            #expect(throws: SwiftWebWasmBuildError.self) {
+                try SwiftWebPinnedToolchain.validate(swiftExecutableURL: swift, matchingSDKName: sdk)
+            }
+        }
+        #expect(SwiftWebWasmRuntimeProfile.standard.supports(swiftSDKName: "swift-6.4.1-RELEASE_wasm"))
+        #expect(SwiftWebWasmRuntimeProfile.embedded.supports(swiftSDKName: "swift-6.4.1-RELEASE_wasm-embedded"))
+        #expect(!SwiftWebWasmRuntimeProfile.standard.supports(swiftSDKName: "swift-6.4.1-RELEASE_wasm-embedded"))
+    }
+
+    @Test
+    func pinnedSnapshotRejectsAnUnknownSDK() throws {
+        let root = try temporaryDirectory()
+        defer { removeTemporaryDirectory(root) }
+        let swift = try writeExecutable(
+            output: "Swift version 6.4-dev (Swift 424cae54c1a10da)",
+            at: root.appendingPathComponent("swift")
+        )
+        #expect(throws: SwiftWebWasmBuildError.self) {
+            try SwiftWebPinnedToolchain.validate(swiftExecutableURL: swift, matchingSDKName: "unknown_wasm")
+        }
+    }
+
+    @Test
     func pinnedToolchainAcceptsTheExpectedCompilerCommit() throws {
         let root = try temporaryDirectory()
         defer { removeTemporaryDirectory(root) }

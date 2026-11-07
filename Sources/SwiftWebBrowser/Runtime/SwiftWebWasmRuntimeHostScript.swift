@@ -2526,6 +2526,8 @@ package enum SwiftWebWasmRuntimeHostScript {
         clientX: "clientX" in event ? event.clientX : null,
         clientY: "clientY" in event ? event.clientY : null,
         metadata: {
+          "swiftweb.targetNode": findEventTarget(event.target, event.type)?.getAttribute(swiftWebRuntimeMarkers.nodeAttribute) || "",
+          "swiftweb.eventName": event.type,
           ...("newState" in event ? {newState: event.newState} : {}),
           ...(event.target instanceof HTMLDetailsElement ? {open: String(event.target.open)} : {})
         }
@@ -2747,15 +2749,22 @@ package enum SwiftWebWasmRuntimeHostScript {
         if (children.length === 0) {
           return null;
         }
-        const firstRecord = nodeRecord(rawValue(children[0]), runtime);
-        const lastRecord = nodeRecord(rawValue(children[children.length - 1]), runtime);
-        if (!firstRecord || !lastRecord) {
-          return null;
+        let first = null, last = null;
+        for (const childID of children) {
+          if (renderedNodeCount(rawValue(childID), runtime) === 0) continue;
+          const child = nodeRecord(rawValue(childID), runtime);
+          if (!child) return null;
+          first = renderedBoundary(child, runtime)?.first || null;
+          break;
         }
-        const firstBoundary = renderedBoundary(firstRecord, runtime);
-        const lastBoundary = renderedBoundary(lastRecord, runtime);
-        const first = firstBoundary ? firstBoundary.first : resolveDOMNode(firstRecord.id, runtime);
-        const last = lastBoundary ? lastBoundary.last : resolveDOMNode(lastRecord.id, runtime);
+        for (let index = children.length - 1; index >= 0; index--) {
+          const childID = children[index];
+          if (renderedNodeCount(rawValue(childID), runtime) === 0) continue;
+          const child = nodeRecord(rawValue(childID), runtime);
+          if (!child) return null;
+          last = renderedBoundary(child, runtime)?.last || null;
+          break;
+        }
         return first && last ? { first, last } : null;
       }
       const node = resolveDOMNode(record.id, runtime);
@@ -2827,7 +2836,9 @@ package enum SwiftWebWasmRuntimeHostScript {
         }
       }
       for (const attribute of attributes) {
-        if (attribute.value === null || attribute.value === undefined) {
+        if (attribute.kind === "propertyBinding") {
+          applyProperty(node, attribute.name, attribute.value);
+        } else if (attribute.value === null || attribute.value === undefined) {
           node.setAttribute(attribute.name, "");
         } else {
           node.setAttribute(attribute.name, attribute.value);
@@ -2847,6 +2858,10 @@ package enum SwiftWebWasmRuntimeHostScript {
       if (!node) {
         return false;
       }
+      return applyProperty(node, name, value);
+    }
+
+    function applyProperty(node, name, value) {
       if (name === "checked" || name === "disabled" || name === "selected") {
         node[name] = value === "true";
         if (value === "true") {
@@ -2889,13 +2904,10 @@ package enum SwiftWebWasmRuntimeHostScript {
 
     function removeNode(parentID, index, nodeID, runtime) {
       const record = nodeRecord(rawValue(nodeID), runtime);
-      if (record && removeRenderedNode(record, runtime)) {
-        return true;
-      }
-      const context = mutationContext(parentID, index, runtime);
-      const node = resolveDOMNode(nodeID, runtime) || (context ? context.parent.childNodes[index] : null);
-      if (context && node && node.parentNode === context.parent) {
-        context.parent.removeChild(node);
+      if (record) return removeRenderedNode(record, runtime);
+      const node = resolveDOMNode(nodeID, runtime);
+      if (node && node.parentNode) {
+        node.parentNode.removeChild(node);
         return true;
       }
       return false;
@@ -3032,6 +3044,7 @@ package enum SwiftWebWasmRuntimeHostScript {
     }
 
     function removeRenderedNode(record, runtime) {
+      if ((record.role === "fragment" || record.role === "document") && renderedNodeCount(rawValue(record.id), runtime) === 0) return true;
       const boundary = renderedBoundary(record, runtime);
       if (boundary) {
         const range = document.createRange();
@@ -3049,6 +3062,7 @@ package enum SwiftWebWasmRuntimeHostScript {
     }
 
     function moveRenderedNode(parentRecord, record, destinationIndex, runtime) {
+      if ((record.role === "fragment" || record.role === "document") && renderedNodeCount(rawValue(record.id), runtime) === 0) return true;
       const boundary = renderedBoundary(record, runtime);
       const context = mutationContext(parentRecord.id, destinationIndex, runtime);
       if (!boundary || !context) {

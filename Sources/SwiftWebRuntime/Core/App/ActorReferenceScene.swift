@@ -43,6 +43,12 @@ where ActorType.ActorSystem == WebActorSystem {
                 try await context.actorSystem.actorHost.registerForwarding(address: address)
             }
             #endif
+            #if hasFeature(Embedded)
+            if serviceRoutes.client == nil {
+                try EmbeddedActorFrameInvocationEndpoint.bind(in: context.runtime, actorSystem: context.actorSystem,
+                    address: address, descriptor: ActorType.actorTypeDescriptor, route: hostRoute)
+            }
+            #endif
             try context.actorSystem.mergeActorRouteBindings([
                 SwiftWebActorRouteBindingRecord(
                     actorID: address,

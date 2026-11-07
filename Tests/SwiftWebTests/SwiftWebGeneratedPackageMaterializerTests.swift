@@ -801,7 +801,7 @@ struct SwiftWebGeneratedPackageMaterializerTests {
               .target(name: "SwiftWebUI"),
               .target(name: "SwiftWebUIRuntime"),
               .target(name: "SwiftWebCore"),
-              .target(name: "SwiftWeb"),
+              .target(name: "SwiftWeb", dependencies: [.product(name: "SwiftHTML", package: "swift-html")]),
               .target(name: "SwiftWebHTTPServerHost"),
           ]
       )
@@ -838,7 +838,7 @@ struct SwiftWebGeneratedPackageMaterializerTests {
               .package(path: "\(swiftWebPackage.path)"),
           ],
           targets: [
-              .target(name: "SampleApp"),
+              .target(name: "SampleApp", dependencies: [.product(name: "SwiftWeb", package: "swift-web")]),
           ]
       )
       """,
@@ -1106,6 +1106,7 @@ struct SwiftWebGeneratedPackageMaterializerTests {
         """
         let actorSwiftSettings: [SwiftSetting] = swiftSettings + [
             .define("SWIFTWEB_ACTORS"),
+            .define("SWIFTWEB_BROWSER_CLIENT"),
         ]
         """))
     #expect(
@@ -1512,7 +1513,7 @@ struct SwiftWebGeneratedPackageMaterializerTests {
               .target(name: "SwiftWebUI"),
               .target(name: "SwiftWebUIRuntime"),
               .target(name: "SwiftWebCore"),
-              .target(name: "SwiftWeb"),
+              .target(name: "SwiftWeb", dependencies: [.product(name: "SwiftHTML", package: "swift-html")]),
               .target(name: "SwiftWebHTTPServerHost"),
           ]
       )
@@ -1549,7 +1550,7 @@ struct SwiftWebGeneratedPackageMaterializerTests {
               .package(path: "\(swiftWebPackage.path)"),
           ],
           targets: [
-              .target(name: "SampleApp"),
+              .target(name: "SampleApp", dependencies: [.product(name: "SwiftWeb", package: "swift-web")]),
           ]
       )
       """,
@@ -1680,7 +1681,7 @@ struct SwiftWebGeneratedPackageMaterializerTests {
               .target(name: "SwiftWebUI"),
               .target(name: "SwiftWebUIRuntime"),
               .target(name: "SwiftWebCore"),
-              .target(name: "SwiftWeb"),
+              .target(name: "SwiftWeb", dependencies: [.product(name: "SwiftHTML", package: "swift-html")]),
               .target(name: "SwiftWebHTTPServerHost"),
           ]
       )
@@ -1753,7 +1754,7 @@ struct SwiftWebGeneratedPackageMaterializerTests {
               .package(path: "\(swiftWebPackage.path)"),
           ],
           targets: [
-              .target(name: "SampleApp"),
+              .target(name: "SampleApp", dependencies: [.product(name: "SwiftWeb", package: "swift-web")]),
           ]
       )
       """,
@@ -1856,7 +1857,7 @@ struct SwiftWebGeneratedPackageMaterializerTests {
               .target(name: "SwiftWebUI"),
               .target(name: "SwiftWebUIRuntime"),
               .target(name: "SwiftWebCore"),
-              .target(name: "SwiftWeb"),
+              .target(name: "SwiftWeb", dependencies: [.product(name: "SwiftHTML", package: "swift-html")]),
               .target(name: "SwiftWebHTTPServerHost"),
           ]
       )
@@ -1893,7 +1894,7 @@ struct SwiftWebGeneratedPackageMaterializerTests {
               .package(path: "\(swiftWebPackage.path)"),
           ],
           targets: [
-              .target(name: "SampleApp"),
+              .target(name: "SampleApp", dependencies: [.product(name: "SwiftWeb", package: "swift-web")]),
           ]
       )
       """,
@@ -2031,7 +2032,7 @@ struct SwiftWebGeneratedPackageMaterializerTests {
               .target(name: "SwiftWebUI"),
               .target(name: "SwiftWebUIRuntime"),
               .target(name: "SwiftWebCore"),
-              .target(name: "SwiftWeb"),
+              .target(name: "SwiftWeb", dependencies: [.product(name: "SwiftHTML", package: "swift-html")]),
               .target(name: "SwiftWebHTTPServerHost"),
           ]
       )
@@ -2068,7 +2069,7 @@ struct SwiftWebGeneratedPackageMaterializerTests {
               .package(path: "\(swiftWebPackage.path)"),
           ],
           targets: [
-              .target(name: "SampleApp"),
+              .target(name: "SampleApp", dependencies: [.product(name: "SwiftWeb", package: "swift-web")]),
           ]
       )
       """,
@@ -2221,7 +2222,7 @@ struct SwiftWebGeneratedPackageMaterializerTests {
               .target(name: "SwiftWebUI"),
               .target(name: "SwiftWebUIRuntime"),
               .target(name: "SwiftWebCore"),
-              .target(name: "SwiftWeb"),
+              .target(name: "SwiftWeb", dependencies: [.product(name: "SwiftHTML", package: "swift-html")]),
               .target(name: "SwiftWebHTTPServerHost"),
           ]
       )
@@ -2258,7 +2259,7 @@ struct SwiftWebGeneratedPackageMaterializerTests {
               .package(path: "\(swiftWebPackage.path)"),
           ],
           targets: [
-              .target(name: "SampleApp"),
+              .target(name: "SampleApp", dependencies: [.product(name: "SwiftWeb", package: "swift-web")]),
           ]
       )
       """,
@@ -2491,7 +2492,7 @@ struct SwiftWebGeneratedPackageMaterializerTests {
               .target(name: "SwiftWebUI"),
               .target(name: "SwiftWebUIRuntime"),
               .target(name: "SwiftWebCore"),
-              .target(name: "SwiftWeb"),
+              .target(name: "SwiftWeb", dependencies: [.product(name: "SwiftHTML", package: "swift-html")]),
               .target(name: "SwiftWebHTTPServerHost"),
           ]
       )
@@ -2528,7 +2529,7 @@ struct SwiftWebGeneratedPackageMaterializerTests {
               .package(path: "\(swiftWebPackage.path)"),
           ],
           targets: [
-              .target(name: "SampleApp"),
+              .target(name: "SampleApp", dependencies: [.product(name: "SwiftWeb", package: "swift-web")]),
           ]
       )
       """,

@@ -79,7 +79,8 @@ struct SwiftWebActorProjection: Sendable {
     switch (profile, role) {
     case (.standardClient, .rootApplication),
          (.standardClient, .actorDependency):
-      ["SWIFTWEB_ACTORS"]
+      ["SWIFTWEB_ACTORS", "SWIFTWEB_BROWSER_CLIENT"]
+    case (.embeddedClient, _): ["SWIFTWEB_BROWSER_CLIENT"]
     default: []
     }
   }

@@ -46,6 +46,7 @@ runtime profile + optional SDK name
 |---|---|---|
 | Default | Swift 6.4 development snapshot `2026-08-14-a` | Matching standard or Embedded SDK |
 | Explicit release | Official Swift 6.4.0 release | Matching `swift-6.4.0-RELEASE` standard or Embedded SDK |
+| Explicit patch release | Official Swift 6.4.1 release | Matching `swift-6.4.1-RELEASE` standard or Embedded SDK |
 
 - The default snapshot remains unchanged; an explicit override selects the
   official release without modifying Swiftly's configured default.
@@ -56,6 +57,8 @@ runtime profile + optional SDK name
   compiler check.
 - An unsupported compiler, SDK/profile pairing, missing executable, or linker
   is a typed failure; resolution never silently falls back to another tuple.
+- Patch releases are separate tuples. A 6.4.1 compiler cannot build with the
+  6.4.0 SDK, and an unknown SDK cannot be treated as the pinned snapshot.
 
 ## Runtime Flows
 

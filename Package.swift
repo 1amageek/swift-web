@@ -148,7 +148,7 @@ let package = Package(
     dependencies: [
         .package(
             url: "https://github.com/1amageek/swift-html.git",
-            revision: "38f48081e126dae1c75e8076ea685af4d7ea481e"
+            revision: "1d7a8a66ffa20f0bb0337d9eea95d01c5c7189ba"
         ),
         .package(url: "https://github.com/1amageek/JavaScriptKit.git", from: "0.57.3"),
         .package(
@@ -195,7 +195,7 @@ let package = Package(
             name: "SwiftWebActors",
             dependencies: swiftWebActorsDependencies,
             path: "Sources/SwiftWebRuntime/Actors",
-            exclude: ["README.md", "DESIGN.md"],
+            exclude: ["README.md", "DESIGN.md", "ActorFrameGateway/DESIGN.md"],
             swiftSettings: swiftWebActorsSwiftSettings
         ),
         .target(
@@ -307,7 +307,7 @@ let package = Package(
             name: "SwiftWebActors",
             dependencies: swiftWebActorsDependencies,
             path: "Sources/SwiftWebRuntime/Actors",
-            exclude: ["README.md", "DESIGN.md"],
+            exclude: ["README.md", "DESIGN.md", "ActorFrameGateway/DESIGN.md"],
             swiftSettings: swiftWebActorsSwiftSettings
         ),
         .target(
@@ -480,6 +480,7 @@ let package = Package(
                 "SwiftWebCore",
                 "SwiftWebUI",
                 "SwiftWebDevelopment",
+                "SwiftWebBrowserRuntime",
             ],
             exclude: ["README.md", "DESIGN.md"],
             swiftSettings: swiftWebSwiftSettings

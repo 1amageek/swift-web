@@ -112,9 +112,6 @@ public struct SwiftWebGeneratedPackageMaterializer: Sendable {
     let appProductName = appProductName ?? packageName
     let devProductName = devProductName ?? "\(packageName)-dev"
     let swiftWebPackageDirectory = try resolveSwiftWebPackageDirectory()
-    let swiftHTMLPackageDirectory = try resolveLocalSwiftHTMLPackageDirectory(
-      swiftWebPackageDirectory: swiftWebPackageDirectory
-    )
     return try withMaterializationLock {
       let packageResolvedSnapshot = try packageResolvedSynchronizer.snapshot(
         fallbackPackageDirectory: swiftWebPackageDirectory
@@ -135,6 +132,9 @@ public struct SwiftWebGeneratedPackageMaterializer: Sendable {
         environment: toolchain.applying(to: ProcessInfo.processInfo.environment),
         targetEnvironment: nativeTargetEnvironment
       )
+      guard let swiftHTMLPackageDirectory = nativeTargetGraph.target(named: "SwiftHTML")?.packageRoot else {
+        throw ActorGenerationError.schemaConflict(reason: "SwiftPM target graph has no SwiftHTML source owner")
+      }
       guard let nativeAppTarget = nativeTargetGraph.target(named: appProductName) else {
         throw ActorGenerationError.schemaConflict(
           reason: "SwiftPM target graph has no application target named \(appProductName)"
@@ -221,24 +221,6 @@ public struct SwiftWebGeneratedPackageMaterializer: Sendable {
           linkMode: runtime.linkMode
         )
       }
-    )
-  }
-
-  private func resolveLocalSwiftHTMLPackageDirectory(
-    swiftWebPackageDirectory: URL
-  ) throws -> URL? {
-    if let appSwiftHTMLPackageDirectory =
-      try SwiftWebPackageManifestInspector.optionalLocalDependencyRoot(
-        named: "swift-html",
-        in: appPackageDirectory
-      )
-    {
-      return appSwiftHTMLPackageDirectory
-    }
-
-    return try SwiftWebPackageManifestInspector.optionalLocalDependencyRoot(
-      named: "swift-html",
-      in: swiftWebPackageDirectory
     )
   }
 
@@ -495,9 +477,14 @@ public struct SwiftWebGeneratedPackageMaterializer: Sendable {
       case .embedded:
         clientActorProfile = .embeddedClient
       }
-      let wasmToolchain = try SwiftWebWasmToolchain.resolve(
-        sdkName: wasmRuntimeProfile.defaultSwiftSDKName
-      )
+      let selectedSDKName = ProcessInfo.processInfo.environment["SWIFT_WEB_WASM_SDK"]
+        ?? wasmRuntimeProfile.defaultSwiftSDKName
+      guard wasmRuntimeProfile.supports(swiftSDKName: selectedSDKName) else {
+        throw SwiftWebWasmBuildError.unsupportedSwiftSDKName(
+          expected: [wasmRuntimeProfile.defaultSwiftSDKName], actual: selectedSDKName
+        )
+      }
+      let wasmToolchain = try SwiftWebWasmToolchain.resolve(sdkName: selectedSDKName)
       let wasmSDKCompilerConfiguration =
         try SwiftWebWasmSDKCompilerConfiguration.resolve(
           sdkName: wasmToolchain.sdkName
@@ -520,10 +507,12 @@ public struct SwiftWebGeneratedPackageMaterializer: Sendable {
         ),
         featureProbeCandidates: ["Embedded"]
       )
+      var clientEvaluationEnvironment = toolchain.applying(to: ProcessInfo.processInfo.environment)
+      clientEvaluationEnvironment["SWIFTWEB_BROWSER_CLIENT"] = "1"
       let clientTargetGraph = try SwiftWebEvaluatedPackageTargetGraphLoader.load(
         packageDirectory: appPackageDirectory,
         swiftExecutable: toolchain.swiftExecutableURL,
-        environment: toolchain.applying(to: ProcessInfo.processInfo.environment),
+        environment: clientEvaluationEnvironment,
         targetEnvironment: clientTargetEnvironment
       )
       guard let resolvedClientAppTarget = clientTargetGraph.target(named: appProductName) else {

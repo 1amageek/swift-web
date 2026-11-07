@@ -9,6 +9,7 @@ import Foundation
 public enum ClientRuntimeConfiguration: Sendable {
     case disabled
     case wasm(ClientRuntimeAssetConfiguration)
+    case externalAssets(SwiftWebWasmClientRuntime)
 
     public static func wasm(
         id: String = "runtime",
@@ -52,15 +53,24 @@ public enum ClientRuntimeConfiguration: Sendable {
             runtime.requestContext.swiftWebClientRuntime = .disabled
         case .wasm(let configuration):
             try configuration.install(in: runtime)
+        case .externalAssets(let configuration):
+            runtime.requestContext.swiftWebClientRuntime = .wasm(configuration)
         }
     }
 }
 #else
-/// Embedded profile: the client runtime is always disabled (client bundles
-/// are served as static assets and built with the full toolchain).
+/// Embedded servers refer to externally served immutable client assets.
+import SwiftWebBrowserRuntime
+
 public enum ClientRuntimeConfiguration: Sendable {
     case disabled
+    case externalAssets(SwiftWebWasmClientRuntime)
 
-    package func install(in runtime: AppRuntime) async throws {}
+    package func install(in runtime: AppRuntime) async throws {
+        switch self {
+        case .disabled: runtime.requestContext.swiftWebClientRuntime = .disabled
+        case .externalAssets(let configuration): runtime.requestContext.swiftWebClientRuntime = .wasm(configuration)
+        }
+    }
 }
 #endif

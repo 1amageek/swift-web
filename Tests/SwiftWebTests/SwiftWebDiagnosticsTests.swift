@@ -311,7 +311,15 @@ struct SwiftWebDiagnosticsTests {
 
   @Test
   func javaScriptKitRuntimeScriptLoadsFromAvailablePackageCheckout() throws {
-    let source = try SwiftWebJavaScriptKitRuntimeScript.load()
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("RuntimeCheckout-" + UUID().uuidString)
+    let script = root.appendingPathComponent(".build/checkouts/JavaScriptKit/Plugins/PackageToJS/Templates/runtime.mjs")
+    try FileManager.default.createDirectory(at: script.deletingLastPathComponent(), withIntermediateDirectories: true)
+    defer {
+      do { try FileManager.default.removeItem(at: root) }
+      catch { Issue.record("Runtime checkout cleanup failed: \(error)") }
+    }
+    try "export class SwiftRuntime {}".write(to: script, atomically: true, encoding: .utf8)
+    let source = try SwiftWebJavaScriptKitRuntimeScript.load(packageDirectory: root)
 
     #expect(source.contains("SwiftRuntime"))
     #expect(!source.contains("JavaScriptKit supports only WASI reactor ABI"))

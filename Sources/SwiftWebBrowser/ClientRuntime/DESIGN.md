@@ -192,3 +192,32 @@ they do not execute this WASI-only transport.
 Changes to the private owner contract require rechecking the parent package
 design and the package-generation child design because generated source copies
 this module into both WASM profiles.
+
+### Event target identity across structural updates
+Browser events carry framework-owned `swiftweb.targetNode` and
+`swiftweb.eventName` metadata from the actual delegated handler element. The
+bridge maps that mounted node and event to the current local handler before
+considering either historical or local raw handler IDs. The entrypoint uses the
+same mounted target to select the owning registered island. This preserves
+compatibility for programmatic events without target metadata and prevents ID
+reuse after a list shrinks/expands from invoking an unrelated control.
+
+### Mounted lifetime authority
+The registered browser owner starts SwiftHTML client lifetimes only after its
+ActorSystem is ready. A new document retires old lifetimes before activating the
+replacement registrations. Shutdown ends the lifetime once, after detaching
+invalidation and before clearing the captured session. All callbacks run outside
+state mutexes under the captured Actor/environment scope. Dynamic child lifetime
+changes are owned by HydrationRuntimeSession's committed-render comparison.
+
+### Empty rendered regions
+A fragment/document whose recursive rendered node count is zero owns no DOM
+range. Removing or moving it succeeds without positional fallback. A missing
+nonempty target remains an explicit diagnostic; siblings never substitute for
+an empty region. The Calendar saved-view browser regression verifies the actual
+JavaScriptKit DOM path in addition to graph-level patch tests.
+
+Transparent fragment boundaries skip empty leading/trailing child regions when
+resolving their first/last rendered nodes. A failed exact removal never deletes
+a positional sibling as a substitute. Calendar saved-view switching and the
+browser host fragment fixture own the composed DOM regression.

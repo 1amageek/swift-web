@@ -51,13 +51,27 @@ flowchart LR
 
 SwiftWeb package-root selection gives an explicit local development root
 precedence over an older application SwiftWeb checkout. After that root is
-selected, each dependency source mirror uses its own resolved-checkout order.
+selected, SwiftHTML source ownership comes from the evaluated SwiftPM target
+graph, including an active source edit. A leftover checkout cannot override that
+owner. Other dependency source mirrors use their own resolved-checkout order.
 Actor sources check the application checkout first, then the selected
 SwiftWeb checkout, its parent checkout, and the compiled package contexts.
 Every candidate is accepted only when the required target source directories
 exist.
 
 ## Contracts and Invariants
+Actor client projection uses the explicitly selected `SWIFT_WEB_WASM_SDK`, or
+the runtime profile's default when absent. The selected SDK must match that
+profile and its compiler. Preparation and the subsequent build cannot select
+different toolchain tuples silently; the WasmBuild module owns tuple validation.
+
+Browser graph evaluation sets `SWIFTWEB_BROWSER_CLIENT=1`. An application's
+SwiftPM manifest may use that selection to declare its client source/dependency
+subset. SwiftPM's evaluated sources remain authoritative; the materializer does
+not infer a dependency closure by copying server implementations. The generated
+browser targets also define this condition. Native and server graphs do not set
+it, and common state retains the same isolation contract in both selections.
+
 
 | Input or output | Assumption | Guarantee |
 |---|---|---|

@@ -647,6 +647,16 @@ public final class ClientRuntimeBridge<Root: Component>: Sendable {
     }
     #endif
 
+    func startLifetime() throws {
+        try accessGate.withExclusiveAccess {
+            try requireActive()
+            let values = runtimeState.withLock { ($0.session, $0.actorBindingScope) }
+            guard var session = values.0 else { throw ClientRuntimeBridgeError.notBootstrapped }
+            SwiftWebActorBindingContext.withValue(values.1 ?? .empty) { session.startLifetime() }
+            runtimeState.withLock { $0.session = session }
+        }
+    }
+
     public func requestShutdown() throws -> ActorSystemTermination? {
         try beginShutdown()
     }
@@ -663,12 +673,43 @@ public final class ClientRuntimeBridge<Root: Component>: Sendable {
     ///
     /// The WASM C ABI uses this split-phase form because an exported synchronous
     /// function cannot await Swift concurrency work.
+    func endLifetime() throws {
+        try accessGate.withExclusiveAccess { endLifetimeWithExclusiveAccess() }
+    }
+
+    private func endLifetimeWithExclusiveAccess() {
+        let retained = runtimeState.withLock { ($0.session, $0.actorBindingScope) }
+        guard var session = retained.0 else { return }
+        SwiftWebActorBindingContext.withValue(retained.1 ?? .empty) { session.endLifetime() }
+        runtimeState.withLock { $0.session = session }
+    }
+
     func beginShutdown() throws -> ActorSystemTermination? {
         try accessGate.withExclusiveAccess {
-            let termination = runtimeState.withLock { state -> ActorSystemTermination? in
-                guard !state.isShutdown else {
-                    return state.termination
-                }
+            let previous = runtimeState.withLock { ($0.isShutdown, $0.termination) }
+            if previous.0 { return previous.1 }
+            endLifetimeWithExclusiveAccess()
+            var ownsAnyActorSystem = ownsActorSystem
+            #if SWIFTWEB_LEGACY_ACTORS
+            ownsAnyActorSystem = ownsAnyActorSystem || ownsLegacyActorSystem
+            #endif
+            let actorSystem = actorSystem
+            let ownsActorSystem = ownsActorSystem
+            #if SWIFTWEB_LEGACY_ACTORS
+            let legacyActorSystem = legacyActorSystem
+            let ownsLegacyActorSystem = ownsLegacyActorSystem
+            #endif
+            let termination = ownsAnyActorSystem ? ActorSystemTermination(dependencies: {
+                var dependencies: [ActorSystemTermination] = []
+                #if SWIFTWEB_ACTORS || hasFeature(Embedded)
+                if ownsActorSystem { dependencies.append(await actorSystem.requestShutdown()) }
+                #endif
+                #if SWIFTWEB_LEGACY_ACTORS
+                if ownsLegacyActorSystem { dependencies.append(legacyActorSystem.requestShutdown()) }
+                #endif
+                return dependencies
+            }) : nil
+            runtimeState.withLock { state in
                 state.isShutdown = true
                 state.session = nil
                 state.mountedHydrationIndex = nil
@@ -676,37 +717,7 @@ public final class ClientRuntimeBridge<Root: Component>: Sendable {
                 state.mountedToLocalNodeMap = NodeMap()
                 state.documentNodeIDUpperBound = nil
                 state.actorBindingScope = nil
-                var ownsAnyActorSystem = ownsActorSystem
-                #if SWIFTWEB_LEGACY_ACTORS
-                ownsAnyActorSystem = ownsAnyActorSystem || ownsLegacyActorSystem
-                #endif
-                guard ownsAnyActorSystem else {
-                    return nil
-                }
-                let actorSystem = actorSystem
-                let ownsActorSystem = ownsActorSystem
-                #if SWIFTWEB_LEGACY_ACTORS
-                let legacyActorSystem = legacyActorSystem
-                let ownsLegacyActorSystem = ownsLegacyActorSystem
-                #endif
-                let termination = ActorSystemTermination(
-                    dependencies: {
-                        var dependencies: [ActorSystemTermination] = []
-                        #if SWIFTWEB_ACTORS || hasFeature(Embedded)
-                        if ownsActorSystem {
-                            dependencies.append(await actorSystem.requestShutdown())
-                        }
-                        #endif
-                        #if SWIFTWEB_LEGACY_ACTORS
-                        if ownsLegacyActorSystem {
-                            dependencies.append(legacyActorSystem.requestShutdown())
-                        }
-                        #endif
-                        return dependencies
-                    }
-                )
                 state.termination = termination
-                return termination
             }
             return termination
         }
@@ -945,6 +956,7 @@ public final class ClientRuntimeBridge<Root: Component>: Sendable {
             try session.invoke(
                 handlerID: translatedHandlerID(
                     request.handlerID,
+                    event: request.event,
                     in: session,
                     mountedHydrationIndex: state.mountedHydrationIndex,
                     mountedToLocalNodeMap: state.mountedToLocalNodeMap
@@ -1126,11 +1138,18 @@ public final class ClientRuntimeBridge<Root: Component>: Sendable {
 
     private func translatedHandlerID(
         _ mountedHandlerID: HandlerID,
+        event: DOMEvent,
         in session: HydrationRuntimeSession<Root>,
         mountedHydrationIndex: BrowserHydrationIndex?,
         mountedToLocalNodeMap: NodeMap
     ) -> HandlerID {
         let localIndex = session.artifact.browserHydrationIndex()
+        if let rawNode = event.metadata["swiftweb.targetNode"], let rawID = Int(rawNode),
+           let eventName = event.metadata["swiftweb.eventName"],
+           let localNode = mountedToLocalNodeMap[HTMLNodeID(rawID)],
+           let binding = localIndex.handlers.first(where: { $0.nodeID == localNode && $0.eventName == eventName }) {
+            return binding.handlerID
+        }
         if componentMount != nil,
            let mountedHydrationIndex,
            let mountedBinding = mountedHydrationIndex.handlers.first(where: { binding in

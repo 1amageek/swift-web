@@ -282,6 +282,16 @@ public final class SwiftWebRequestReplyActorTransport:
         }
     }
 
+    /// Platform gateway forwarding shares the installed client's admission and shutdown.
+    package func forwardFrame(_ bytes: ActorByteBuffer, to endpoint: ActorEndpoint) async throws -> ActorByteBuffer? {
+        let client = try state.withLock { state -> any SwiftWebActorRequestClient in
+            guard state.phase == .running else { throw ActorSystemError.transportClosed }
+            guard let client = state.requestClient else { throw ActorSystemError.transportUnavailable(.swiftWebHTTP) }
+            return client
+        }
+        return try await client.requestActorFrame(bytes, to: endpoint, onDispatched: {})
+    }
+
     public func send(
         _ frame: ActorFrame,
         to endpoint: ActorEndpoint

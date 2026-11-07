@@ -55,3 +55,12 @@ lifecycle failure propagation. The [application-owned browser gate](https://gith
 invokes the public command and checks actual application hydration/navigation and
 shutdown. Selector changes affect this CLI contract; App changes belong to the
 selected package and its tests.
+
+### Browser asset export
+`sweb browser-assets --package-path <application> --output <static-root>` exports
+the exact framework host script and selected JavaScriptKit runtime under their
+framework-owned URL paths. It reads both inputs before writing either output,
+uses atomic file writes, fails on absent runtime sources and performs no build,
+network call or deployment. A host serving Embedded pages can serve these files
+alongside the compiled client bundle without loading a page actor or database.
+The application/deployment owns the client WASM asset and static host binding.

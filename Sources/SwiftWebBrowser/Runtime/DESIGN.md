@@ -30,6 +30,15 @@ DOM targets + changed value descriptors -> CSS keyframes -> owned browser effect
 ```
 
 ## Contracts and Invariants
+Embedded SSR hydration requires an explicit client component identity, explicit
+state schema identities and successful typed public environment snapshots. The
+String snapshot factory and static source locations are owned by SwiftHTML.
+Unsupported placeholder identities or failed environment snapshots throw before
+the runtime descriptor is injected. The retained former injection-unavailable
+error case is deprecated for source compatibility and has no remaining caller.
+The verified composition uses the standard-WASM browser; generic Embedded
+Decodable state restoration is not implied by Embedded SSR support.
+
 
 The host exposes synchronous update preparation/cleanup hooks to the matching
 client. Only affected elements receive temporary timing; browser CSS determines
@@ -70,3 +79,27 @@ Real browser tests use the served host source, public Swift WASM client bridge,
 and Swift-rendered hydration identity. Verify mixed/plain/nested value scopes,
 rapid interruption, native binding convergence, reduced motion and temporary
 resource cleanup. Recheck client and UI contracts after descriptor/hook edits.
+
+## Embedded client composition — 2026-11-07
+The Calendar user explicitly requests Embedded SSR with generated ClientComponents
+and Remote Actors. External-asset configuration must be available on Native and
+Embedded without filesystem access. The same typed descriptor, hydration index,
+manifest, security and bound Actor records must be encoded with equivalent JSON
+meaning, including script-safe escaping and string-encoded UInt64 Actor IDs.
+Embedded must not link Codable/Foundation JSONEncoder. The host serves immutable
+client WASM/JavaScript assets; no runtime discovery or HTTP preload substitutes
+for a missing artifact. Invalid configuration/unsupported descriptor data fails
+explicitly. Existing native file-backed configuration remains compatible.
+
+Verification requires Native JSON differential fixtures, actual Embedded render
+with state/handler/Actor metadata, script injection escaping, real browser
+hydration and generated remote calls. Compiler, matching SDK and source revisions
+are recorded; Calendar selects the official Swift 6.4.1 tuple explicitly.
+
+### Bound input attributes
+Attribute replacement preserves property-binding semantics: checked, disabled
+and selected false values remove the boolean attribute and set the DOM property
+to false. Handler rebinding must not turn an unselected control on. Both the
+JavaScriptKit DOM owner and host-script command path implement this contract.
+The Embedded SSR/browser qualification exercises save-view replacement followed
+by independent remember/share controls; source-only assertions do not qualify it.

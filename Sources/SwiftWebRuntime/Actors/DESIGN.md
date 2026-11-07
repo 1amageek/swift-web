@@ -388,3 +388,12 @@ parent package design. Changes to the standalone Actor package are reviewed in
 that repository before SwiftWeb consumes a new source revision. An unreleased
 cross-repository revision is pinned by commit until a future semver release
 can replace it.
+
+### Embedded forwarding gateway — authorized 2026-11-07
+Calendar's explicit user instruction requires a browser gateway for Embedded SSR.
+The new [ActorFrameGateway](ActorFrameGateway/DESIGN.md) owns bounded exact-address
+forwarding through the installed framework request client. It uses the existing
+Core frame codec, generated type/method/schema descriptors and scene bindings;
+applications keep concrete .actor/@RemoteActor calls. Native hosting and its Core
+lifecycle remain unchanged. This is a platform adapter, not a JSON fallback or
+a second business API. Default authorization stays trusted-only.

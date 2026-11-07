@@ -1,7 +1,7 @@
 # Toolchain
 
 SwiftWeb keeps its existing Swift 6.4 snapshot as the default and also accepts
-the official Swift 6.4.0 release when explicitly selected. The compiler, SDK,
+the official Swift 6.4.0 or 6.4.1 release when explicitly selected. The compiler, SDK,
 linker, and generated package layout are one versioned contract; never mix the
 two tuples.
 
@@ -13,6 +13,7 @@ two tuples.
 |---|---|---|---|
 | Default | `swift-6.4.x-DEVELOPMENT-SNAPSHOT-2026-08-14-a` (`424cae54c1a10da`) | `swift-6.4.x-DEVELOPMENT-SNAPSHOT-2026-08-14-a_wasm` | `swift-6.4.x-DEVELOPMENT-SNAPSHOT-2026-08-14-a_wasm-embedded` |
 | Explicit release | Official Swift 6.4.0 (`Apple Swift version 6.4`) | `swift-6.4.0-RELEASE_wasm` | `swift-6.4.0-RELEASE_wasm-embedded` |
+| Explicit patch release | Official Swift 6.4.1 (`swift-6.4.1-RELEASE`) | `swift-6.4.1-RELEASE_wasm` | `swift-6.4.1-RELEASE_wasm-embedded` |
 
 `Package.swift` uses tools version `6.4`. `.swift-version` and automatic
 discovery keep the existing snapshot default. An explicit release build passes
@@ -40,6 +41,7 @@ and [ClientRuntime evidence](../Sources/SwiftWebBrowser/ClientRuntime/DESIGN.md#
 ```text
 Default: 2026-08-14 snapshot -> host + standard/Embedded SDKs
 Explicit: Swift 6.4.0 release -> host + matching standard/Embedded SDKs
+Explicit: Swift 6.4.1 release -> host + matching standard/Embedded SDKs
                                       |
                                       v
                            generated SwiftPM package

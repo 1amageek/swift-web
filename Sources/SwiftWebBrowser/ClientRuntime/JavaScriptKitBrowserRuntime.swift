@@ -337,17 +337,21 @@ public enum JavaScriptKitBrowserRuntime {
         case .component, .serverSlot:
             return boundaryComments(for: record)
         case .fragment, .document:
-            guard let firstChild = record.childIDs.first,
-                  let lastChild = record.childIDs.last,
-                  let firstRecord = hydrationIndex.node(firstChild),
-                  let lastRecord = hydrationIndex.node(lastChild),
-                  let first = renderedBoundary(for: firstRecord, hydrationIndex: hydrationIndex)?.first
-                    ?? resolveDOMNode(firstChild, hydrationIndex: hydrationIndex),
-                  let last = renderedBoundary(for: lastRecord, hydrationIndex: hydrationIndex)?.last
-                    ?? resolveDOMNode(lastChild, hydrationIndex: hydrationIndex)
-            else {
-                return nil
+            var first: JSValue?
+            var last: JSValue?
+            for childID in record.childIDs {
+                if renderedNodeCount(childID, hydrationIndex: hydrationIndex) == 0 { continue }
+                guard let child = hydrationIndex.node(childID) else { return nil }
+                first = renderedBoundary(for: child, hydrationIndex: hydrationIndex)?.first
+                break
             }
+            for childID in record.childIDs.reversed() {
+                if renderedNodeCount(childID, hydrationIndex: hydrationIndex) == 0 { continue }
+                guard let child = hydrationIndex.node(childID) else { return nil }
+                last = renderedBoundary(for: child, hydrationIndex: hydrationIndex)?.last
+                break
+            }
+            guard let first, let last else { return nil }
             return (first, last)
         default:
             guard let node = resolveDOMNode(record.id, hydrationIndex: hydrationIndex) else {
@@ -468,7 +472,11 @@ public enum JavaScriptKitBrowserRuntime {
             _ = nodeValue.removeAttribute(name)
         }
         for attribute in attributes {
-            _ = nodeValue.setAttribute(attribute.name, attribute.value ?? "")
+            if attribute.kind == .propertyBinding {
+                applyProperty(to: object, name: attribute.name, value: attribute.value)
+            } else {
+                _ = nodeValue.setAttribute(attribute.name, attribute.value ?? "")
+            }
         }
         if let internalNode {
             _ = nodeValue.setAttribute(HTMLRuntimeMarkers.nodeAttribute, internalNode)
@@ -481,7 +489,16 @@ public enum JavaScriptKitBrowserRuntime {
     private static func hasMatchingAttributes(_ node: JSValue, attributes: [HTMLAttributeRecord]) -> Bool {
         let names = Set(attributes.map { $0.name })
         for attribute in attributes {
-            guard node.getAttribute(attribute.name).string == (attribute.value ?? "") else { return false }
+            if attribute.kind == .propertyBinding {
+                switch attribute.name {
+                case "checked", "disabled", "selected":
+                    guard node[dynamicMember: attribute.name].boolean == (attribute.value == "true") else { return false }
+                default:
+                    guard node[dynamicMember: attribute.name].string == (attribute.value ?? "") else { return false }
+                }
+            } else {
+                guard node.getAttribute(attribute.name).string == (attribute.value ?? "") else { return false }
+            }
         }
         let existing: JSValue = node.attributes
         for index in 0..<Int(existing.length.number ?? 0) {
@@ -504,8 +521,11 @@ public enum JavaScriptKitBrowserRuntime {
             reportUnresolvedTarget(nodeID, operation: "setProperty")
             return
         }
-        let nodeValue = JSValue.object(object)
+        applyProperty(to: object, name: name, value: value)
+    }
 
+    private static func applyProperty(to object: JSObject, name: String, value: String?) {
+        let nodeValue = JSValue.object(object)
         switch name {
         case "checked", "disabled", "selected":
             let enabled = value == "true"
@@ -585,21 +605,18 @@ public enum JavaScriptKitBrowserRuntime {
             _ = JSObject.global.setTimeout!(removal, motionAdjustedDelay(milliseconds))
             return
         }
-        if let record = hydrationIndex.node(nodeID),
-           removeRenderedNode(record, hydrationIndex: hydrationIndex) {
+        if let record = hydrationIndex.node(nodeID) {
+            if !removeRenderedNode(record, hydrationIndex: hydrationIndex) {
+                reportUnresolvedTarget(nodeID, operation: "removeNode")
+            }
             return
         }
-        guard let context = mutationContext(parent: parentID, index: index, hydrationIndex: hydrationIndex) else {
-            reportUnresolvedTarget(parentID, operation: "removeNode")
-            return
-        }
-        let node = resolveDOMNode(nodeID, hydrationIndex: hydrationIndex)
-            ?? childNode(parent: context.parent, index: index)
-        guard let node else {
+        guard let node = resolveDOMNode(nodeID, hydrationIndex: hydrationIndex),
+              let parent = resolvedNode(node.parentNode) else {
             reportUnresolvedTarget(nodeID, operation: "removeNode")
             return
         }
-        _ = context.parent.removeChild(node)
+        _ = parent.removeChild(node)
     }
 
     /// Zero when the user prefers reduced motion (so animated detaches/cleanups
@@ -776,6 +793,8 @@ public enum JavaScriptKitBrowserRuntime {
         _ record: BrowserHydrationNodeRecord,
         hydrationIndex: BrowserHydrationIndex
     ) -> Bool {
+        if (record.role == .fragment || record.role == .document),
+           renderedNodeCount(record.id, hydrationIndex: hydrationIndex) == 0 { return true }
         if let boundary = renderedBoundary(for: record, hydrationIndex: hydrationIndex) {
             let range = document.createRange()
             _ = range.setStartBefore(boundary.first)
@@ -798,6 +817,8 @@ public enum JavaScriptKitBrowserRuntime {
         destinationIndex: Int,
         hydrationIndex: BrowserHydrationIndex
     ) -> Bool {
+        if (record.role == .fragment || record.role == .document),
+           renderedNodeCount(record.id, hydrationIndex: hydrationIndex) == 0 { return true }
         guard let boundary = renderedBoundary(for: record, hydrationIndex: hydrationIndex),
               let context = mutationContext(
                 parent: parentRecord.id,

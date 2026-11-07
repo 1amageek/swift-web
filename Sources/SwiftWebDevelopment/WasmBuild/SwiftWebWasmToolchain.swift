@@ -7,6 +7,8 @@ public struct SwiftWebWasmToolchain: Sendable {
         "swift-6.4.x-DEVELOPMENT-SNAPSHOT-2026-08-14-a_wasm-embedded"
     public static let releaseSwiftSDKName = "swift-6.4.0-RELEASE_wasm"
     public static let releaseEmbeddedSwiftSDKName = "swift-6.4.0-RELEASE_wasm-embedded"
+    public static let patchReleaseSwiftSDKName = "swift-6.4.1-RELEASE_wasm"
+    public static let patchReleaseEmbeddedSwiftSDKName = "swift-6.4.1-RELEASE_wasm-embedded"
 
     public let sdkName: String
     public let swiftExecutableURL: URL
@@ -33,6 +35,8 @@ public struct SwiftWebWasmToolchain: Sendable {
             defaultEmbeddedSwiftSDKName,
             releaseSwiftSDKName,
             releaseEmbeddedSwiftSDKName,
+            patchReleaseSwiftSDKName,
+            patchReleaseEmbeddedSwiftSDKName,
         ]
         guard supportedSDKNames.contains(sdkName) else {
             throw SwiftWebWasmBuildError.unsupportedSwiftSDKName(

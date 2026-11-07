@@ -113,6 +113,9 @@ package final class AppRuntime: Sendable {
     }
 
     package func requestShutdown() async -> ActorSystemTermination {
+        #if hasFeature(Embedded)
+        EmbeddedActorFrameInvocationEndpoint.shutdown(in: self)
+        #endif
         guard requiresActorSystem else {
             return .alreadyTerminated()
         }

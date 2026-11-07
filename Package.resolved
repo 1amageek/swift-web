@@ -123,7 +123,7 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/1amageek/swift-html.git",
       "state" : {
-        "revision" : "38f48081e126dae1c75e8076ea685af4d7ea481e"
+        "revision" : "1d7a8a66ffa20f0bb0337d9eea95d01c5c7189ba"
       }
     },
     {

@@ -8,6 +8,7 @@ import Foundation
 #endif
 
 public struct SecurityConfiguration: Sendable {
+    public var actorGatewayAuthorization: SwiftWebActorAuthorization = .trustedOnly
     public var cors: CORSPolicy
     public var csrf: CSRFPolicy
     public var origin: OriginPolicy

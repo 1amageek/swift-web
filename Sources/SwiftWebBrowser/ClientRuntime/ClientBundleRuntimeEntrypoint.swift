@@ -408,6 +408,7 @@ private final class ClientBundleRuntimeEntrypointState: Sendable {
                 }
                 #if SWIFTWEB_ACTORS || hasFeature(Embedded)
                 guard ownsActorSystem else {
+                    try startClientLifetimesWithExclusiveAccess()
                     runtimeState.withLock { $0.startPhase = .succeeded }
                     return 0
                 }
@@ -417,6 +418,7 @@ private final class ClientBundleRuntimeEntrypointState: Sendable {
                     await gate.wait()
                     do {
                         try await actorSystem.start()
+                        try self.accessGate.withExclusiveAccess { try self.startClientLifetimesWithExclusiveAccess() }
                         self.completeStart(failureDescription: nil)
                     } catch {
                         #if hasFeature(Embedded)
@@ -435,6 +437,7 @@ private final class ClientBundleRuntimeEntrypointState: Sendable {
                 gate.open()
                 return 3
                 #else
+                try startClientLifetimesWithExclusiveAccess()
                 runtimeState.withLock { $0.startPhase = .succeeded }
                 return 0
                 #endif
@@ -687,6 +690,7 @@ private final class ClientBundleRuntimeEntrypointState: Sendable {
             return previousEntries
         }
         try retire(previousEntries)
+        if runtimeState.withLock({ $0.startPhase == .succeeded }) { try startClientLifetimesWithExclusiveAccess() }
         return ClientRuntimeResponse(
             commandBatch: commandBatch,
             hydrationIndex: currentIndex,
@@ -710,7 +714,8 @@ private final class ClientBundleRuntimeEntrypointState: Sendable {
         guard let runtimeIndex = Self.resolveRuntimeIndex(
             for: request,
             runtimeEntries: state.runtimeEntries,
-            runtimeIndexByHandlerID: state.runtimeIndexByHandlerID
+            runtimeIndexByHandlerID: state.runtimeIndexByHandlerID,
+            hydrationIndex: state.hydrationIndex
         ) else {
             throw ClientRuntimeBridgeError.notBootstrapped
         }
@@ -740,8 +745,16 @@ private final class ClientBundleRuntimeEntrypointState: Sendable {
     private static func resolveRuntimeIndex(
         for request: ClientRuntimeEventRequest,
         runtimeEntries: [RuntimeEntry],
-        runtimeIndexByHandlerID: HandlerRuntimeMap
+        runtimeIndexByHandlerID: HandlerRuntimeMap,
+        hydrationIndex: BrowserHydrationIndex
     ) -> Int? {
+        if let rawNode = request.event.metadata["swiftweb.targetNode"], let rawID = Int(rawNode),
+           let eventName = request.event.metadata["swiftweb.eventName"],
+           let binding = hydrationIndex.handlers.first(where: { $0.nodeID == HTMLNodeID(rawID) && $0.eventName == eventName }),
+           let owner = runtimeIndexByHandlerID.runtimeIndex(for: binding.handlerID, componentID: binding.componentID),
+           runtimeEntries.indices.contains(owner) {
+            return owner
+        }
         if let mapped = runtimeIndexByHandlerID.runtimeIndex(
             for: request.handlerID,
             componentID: request.componentID
@@ -1037,6 +1050,13 @@ private final class ClientBundleRuntimeEntrypointState: Sendable {
         }
     }
 
+    private func startClientLifetimesWithExclusiveAccess() throws {
+        let entries = runtimeState.withLock { state -> [RuntimeEntry] in
+            state.shutdownPhase == .idle ? state.runtimeEntries : []
+        }
+        for entry in entries { try entry.runtime.startLifetime() }
+    }
+
     private func completeStart(failureDescription: String?) {
         guard let failureDescription else {
             runtimeState.withLock { state in
@@ -1199,6 +1219,7 @@ fileprivate protocol RegisteredClientRuntime: AnyObject, Sendable {
         _ handler: @escaping @Sendable (ComponentID, ClientRuntimeResponse) async throws -> Void
     )
     func bootstrap(_ request: ClientRuntimeBootstrapRequest) throws -> ClientRuntimeResponse
+    func startLifetime() throws
     func dispatch(_ request: ClientRuntimeEventRequest) throws -> ClientRuntimeResponse
     func snapshotState() throws -> ClientRuntimeStateSnapshot
     func restoreState(_ snapshot: ClientRuntimeStateSnapshot) throws
@@ -1254,6 +1275,8 @@ private final class ClientRegisteredRuntimeState<Root: Component>: Sendable {
         return response
     }
 
+    func startLifetime() throws { try bridge.startLifetime() }
+
     func dispatch(_ request: ClientRuntimeEventRequest) throws -> ClientRuntimeResponse {
         try requireNoAsynchronousFailure()
         return try bridge.dispatch(request)
@@ -1297,6 +1320,16 @@ private final class ClientRegisteredRuntimeState<Root: Component>: Sendable {
             return task
         }
         updateTask?.cancel()
+        do { try bridge.endLifetime() }
+        catch {
+            let failure = "Client lifetime teardown was rejected by the runtime access gate"
+            updateState.withLock { $0.failureDescription = failure }
+            #if os(WASI)
+            JavaScriptKitBrowserRuntime.reportAsynchronousUpdateFailure(failure)
+            #else
+            print(failure)
+            #endif
+        }
         return updateTask
     }
 
@@ -1414,6 +1447,8 @@ private final class ClientRegisteredRuntime<Root: Component>: RegisteredClientRu
     func bootstrap(_ request: ClientRuntimeBootstrapRequest) throws -> ClientRuntimeResponse {
         try state.bootstrap(request)
     }
+
+    func startLifetime() throws { try state.startLifetime() }
 
     func dispatch(_ request: ClientRuntimeEventRequest) throws -> ClientRuntimeResponse {
         try state.dispatch(request)

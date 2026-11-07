@@ -654,6 +654,14 @@ public extension EmbeddedActorSystem {
         try SwiftWebEmbeddedActorSystemHolder.routeBindingRouter.mergeRoutes(records)
     }
 
+    package func forwardBoundActorFrame(_ bytes: ActorByteBuffer, route: ActorRoute) async throws -> ActorByteBuffer? {
+        guard self === SwiftWebEmbeddedActorSystemHolder.shared, route.transport == .swiftWebHTTP else {
+            throw ActorSystemError.transportUnavailable(route.transport)
+        }
+        try await start()
+        return try await SwiftWebEmbeddedActorSystemHolder.requestTransport.forwardFrame(bytes, to: route.endpoint)
+    }
+
     @_spi(Hosting)
     @discardableResult
     func installActorClock(_ clock: any ActorClock) throws -> Bool {

@@ -286,6 +286,7 @@ struct WasmPackageManifestFormat {
 
       let swiftSettings: [SwiftSetting] = [
           .enableUpcomingFeature("ApproachableConcurrency"),
+          .define("SWIFTWEB_BROWSER_CLIENT"),
       ]
       \(actorSwiftSettings)
       \(targetActorSwiftSettings.joined(separator: "\n"))
