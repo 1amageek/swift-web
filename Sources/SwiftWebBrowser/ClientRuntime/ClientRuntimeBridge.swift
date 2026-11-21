@@ -935,6 +935,20 @@ public final class ClientRuntimeBridge<Root: Component>: Sendable {
         }
     }
 
+    /// The bundle owns the document transition; component-local maps and state remain intact.
+    func synchronizeDocument(_ index: BrowserHydrationIndex) throws {
+        try accessGate.withExclusiveAccess {
+            try requireActive()
+            guard let componentMount else { return }
+            guard Self.component(in: index, matching: componentMount) != nil else {
+                throw ClientRuntimeBridgeError.componentMountNotFound(componentMount.typeName)
+            }
+            runtimeState.withLock { state in
+                state.mountedHydrationIndex = index
+            }
+        }
+    }
+
     func flushStateChanges() throws -> ClientRuntimeResponse {
         try accessGate.withExclusiveAccess {
             try requireActive()

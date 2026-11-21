@@ -221,3 +221,20 @@ Transparent fragment boundaries skip empty leading/trailing child regions when
 resolving their first/last rendered nodes. A failed exact removal never deletes
 a positional sibling as a substitute. Calendar saved-view switching and the
 browser host fragment fixture own the composed DOM regression.
+
+## Shared Mounted Document Admission
+
+[SPEC.md](../../../SPEC.md) defines the current sibling-reconciliation acceptance contract. The bundle's existing exclusive gate owns each complete document transition. A registered runtime adopts the latest committed document index immediately before synchronous dispatch or scheduled flush, while retaining its component-local state and local-to-mounted mapping. Scheduled invalidation passes a request to this owner; it does not allocate document nodes before admission. Component reconciliation, DOM application, and the resulting complete-index commit occur in the same gate operation.
+
+```text
+component invalidation -> bounded scheduled request
+    -> bundle exclusive admission -> current document index
+    -> component reconciliation/allocation -> scoped DOM application
+    -> complete-index commit -> next component
+```
+
+The change preserves existing per-runtime Mutex state, bundle access gate, actor binding scope, asynchronous error response, cancellation and terminal detachment. It adds no independent allocator or mutable global. Calendar's selected privacy control and browser collection are the concrete counterexample: both inserted from the same old node upper bound before the bundle committed either result. The regression requires retained sibling membership and distinct node identities, not merely successful handler registration.
+
+Synchronous dispatch marks its existing update-state owner as dispatching. Invalidation during that already-owned reconciliation does not enqueue a duplicate scheduled flush. On exit, any remaining dirty state is scheduled, including mutations that raced the synchronous render. The flag remains in the same Mutex-protected state on all profiles; no await or external callback occurs under that lock.
+
+The fresh-index guarantee applies to registered components coordinated by one bundle owner, including Calendar’s composed single-bundle client. Independent WASM bundles remain subject to the host’s document synchronization contract and are outside this change’s behavioral evidence.

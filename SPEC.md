@@ -1,0 +1,21 @@
+# Mounted Document Reconciliation
+
+This task adds the following acceptance contract to the existing SwiftWeb client runtime design. Existing package behavior remains owned by DESIGN.md and its child designs.
+
+## Requirement
+Independent mounted client components owned by the same bundle runtime must preserve each other's committed DOM and hydration data. Node identities are document-wide. Dynamic controls must dispatch to their own component even when local handler spellings repeat.
+
+## Owner and Invariants
+The existing bundle access gate owns document reconciliation. Every synchronous or scheduled component reconciliation reads the latest committed document index inside that gate, allocates against that index and the existing document upper bound, applies its scoped DOM change, and commits the complete resulting index before another component reconciles. Component StateStores and local maps retain their existing owners. No I/O or await occurs while the bundle gate is held.
+
+Scheduled invalidation requests work from the bundle owner; it must not precompute a response or allocate IDs from a stale component copy before admission. Terminal failures retain the existing error/lifecycle contract. No public event wire, actor schema, SSR format, layout, or handler spelling changes.
+
+## Acceptance
+- Two independently mounted components can insert controls sequentially and asynchronously without duplicate document node IDs or lost sibling nodes.
+- Dynamic controls with repeated local handler IDs invoke their own state transition.
+- Existing cancellation, owner detachment, reentry rejection, explicit shutdown and asynchronous failure tests remain valid.
+- Common state, synchronization and Sendable contracts remain identical on Native, standard WASM and Embedded.
+- Native behavioral regressions plus actual generated standard browser WASM with Embedded SSR prove the Calendar erasure/likes counterexample; build/link coverage is identified separately.
+
+## Evidence Scope
+The Calendar composition uses one standard browser bundle with Embedded SSR. This change verifies sibling document coordination inside that bundle owner; cross-bundle live-index coordination is not changed or certified by this task.

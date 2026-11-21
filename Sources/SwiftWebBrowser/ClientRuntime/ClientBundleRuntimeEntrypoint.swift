@@ -720,6 +720,7 @@ private final class ClientBundleRuntimeEntrypointState: Sendable {
             throw ClientRuntimeBridgeError.notBootstrapped
         }
         let runtime = state.runtimeEntries[runtimeIndex].runtime
+        try runtime.synchronizeDocument(state.hydrationIndex)
 
         let response = try applyUpdate(try runtime.dispatch(request), currentIndex: state.hydrationIndex)
         if let nextIndex = response.hydrationIndex {
@@ -793,10 +794,10 @@ private final class ClientBundleRuntimeEntrypointState: Sendable {
             actorSystem: actorSystem
         )
         #endif
-        runtime.installAsynchronousUpdateHandler { componentID, response in
+        runtime.installAsynchronousUpdateHandler { componentID, update in
             try await self.applyAsynchronousUpdate(
                 from: componentID,
-                response: response
+                update: update
             )
         }
         return runtime
@@ -804,14 +805,14 @@ private final class ClientBundleRuntimeEntrypointState: Sendable {
 
     private func applyAsynchronousUpdate(
         from componentID: ComponentID,
-        response: ClientRuntimeResponse
+        update: ClientComponentUpdate
     ) async throws {
         while !Task.isCancelled {
             do {
                 try accessGate.withExclusiveAccess {
                     try applyAsynchronousUpdateWithExclusiveAccess(
                         from: componentID,
-                        response: response
+                        update: update
                     )
                 }
                 return
@@ -823,7 +824,7 @@ private final class ClientBundleRuntimeEntrypointState: Sendable {
 
     private func applyAsynchronousUpdateWithExclusiveAccess(
         from componentID: ComponentID,
-        response: ClientRuntimeResponse
+        update: ClientComponentUpdate
     ) throws {
         let state = runtimeState.withLock { state in
             (
@@ -833,9 +834,16 @@ private final class ClientBundleRuntimeEntrypointState: Sendable {
             )
         }
         guard state.shutdownPhase == .idle,
-              state.runtimeEntries.contains(where: { $0.componentID == componentID })
-        else {
+              let entry = state.runtimeEntries.first(where: { $0.componentID == componentID }) else {
             throw ClientRuntimeBridgeError.shutDown
+        }
+        let response: ClientRuntimeResponse
+        switch update {
+        case .invalidated:
+            try entry.runtime.synchronizeDocument(state.hydrationIndex)
+            response = try entry.runtime.flushStateChanges()
+        case .failed(let description):
+            response = ClientRuntimeResponse(error: description)
         }
         if let failureDescription = response.error {
             runtimeState.withLock { state in
@@ -1213,13 +1221,20 @@ public final class ClientBundleRuntimeEntrypoint: Sendable {
     }
 }
 
+fileprivate enum ClientComponentUpdate: Sendable {
+    case invalidated
+    case failed(String)
+}
+
 fileprivate protocol RegisteredClientRuntime: AnyObject, Sendable {
     var componentID: ComponentID { get }
     func installAsynchronousUpdateHandler(
-        _ handler: @escaping @Sendable (ComponentID, ClientRuntimeResponse) async throws -> Void
+        _ handler: @escaping @Sendable (ComponentID, ClientComponentUpdate) async throws -> Void
     )
     func bootstrap(_ request: ClientRuntimeBootstrapRequest) throws -> ClientRuntimeResponse
     func startLifetime() throws
+    func synchronizeDocument(_ index: BrowserHydrationIndex) throws
+    func flushStateChanges() throws -> ClientRuntimeResponse
     func dispatch(_ request: ClientRuntimeEventRequest) throws -> ClientRuntimeResponse
     func snapshotState() throws -> ClientRuntimeStateSnapshot
     func restoreState(_ snapshot: ClientRuntimeStateSnapshot) throws
@@ -1230,7 +1245,7 @@ fileprivate protocol RegisteredClientRuntime: AnyObject, Sendable {
 private final class ClientRegisteredRuntimeState<Root: Component>: Sendable {
     typealias AsynchronousUpdateHandler = @Sendable (
         ComponentID,
-        ClientRuntimeResponse
+        ClientComponentUpdate
     ) async throws -> Void
 
     private struct UpdateState: Sendable {
@@ -1238,6 +1253,7 @@ private final class ClientRegisteredRuntimeState<Root: Component>: Sendable {
         var task: Task<Void, Never>?
         var failureDescription: String?
         var isShutdown = false
+        var isDispatching = false
     }
 
     let componentID: ComponentID
@@ -1276,9 +1292,19 @@ private final class ClientRegisteredRuntimeState<Root: Component>: Sendable {
     }
 
     func startLifetime() throws { try bridge.startLifetime() }
+    func synchronizeDocument(_ index: BrowserHydrationIndex) throws { try bridge.synchronizeDocument(index) }
+    func flushStateChanges() throws -> ClientRuntimeResponse {
+        try requireNoAsynchronousFailure()
+        return try bridge.flushStateChanges()
+    }
 
     func dispatch(_ request: ClientRuntimeEventRequest) throws -> ClientRuntimeResponse {
         try requireNoAsynchronousFailure()
+        updateState.withLock { $0.isDispatching = true }
+        defer {
+            updateState.withLock { $0.isDispatching = false }
+            if !stateStore.dirtyComponents().isEmpty { stateStoreDidInvalidate() }
+        }
         return try bridge.dispatch(request)
     }
 
@@ -1345,7 +1371,7 @@ private final class ClientRegisteredRuntimeState<Root: Component>: Sendable {
 
     private func stateStoreDidInvalidate() {
         updateState.withLock { state in
-            guard !state.isShutdown, state.task == nil else {
+            guard !state.isShutdown, !state.isDispatching, state.task == nil else {
                 return
             }
             state.task = Task {
@@ -1365,14 +1391,13 @@ private final class ClientRegisteredRuntimeState<Root: Component>: Sendable {
             return
         }
         do {
-            let response = try bridge.flushStateChanges()
             let handler = updateState.withLock { $0.handler }
             guard let handler else {
                 throw ClientRuntimeBridgeError.asynchronousUpdateFailed(
                     "No asynchronous update owner is installed for \(typeName)"
                 )
             }
-            try await handler(componentID, response)
+            try await handler(componentID, .invalidated)
             finishScheduledUpdate(rescheduleIfDirty: true)
         } catch ClientRuntimeAccessError.concurrentOperation {
             finishScheduledUpdate(rescheduleIfDirty: true)
@@ -1390,7 +1415,7 @@ private final class ClientRegisteredRuntimeState<Root: Component>: Sendable {
                 do {
                     try await handler(
                         componentID,
-                        ClientRuntimeResponse(error: failureDescription)
+                        .failed(failureDescription)
                     )
                 } catch {
                     // The original failure remains stored and is surfaced by the
@@ -1439,7 +1464,7 @@ private final class ClientRegisteredRuntime<Root: Component>: RegisteredClientRu
     }
 
     func installAsynchronousUpdateHandler(
-        _ handler: @escaping @Sendable (ComponentID, ClientRuntimeResponse) async throws -> Void
+        _ handler: @escaping @Sendable (ComponentID, ClientComponentUpdate) async throws -> Void
     ) {
         state.installAsynchronousUpdateHandler(handler)
     }
@@ -1449,6 +1474,8 @@ private final class ClientRegisteredRuntime<Root: Component>: RegisteredClientRu
     }
 
     func startLifetime() throws { try state.startLifetime() }
+    func synchronizeDocument(_ index: BrowserHydrationIndex) throws { try state.synchronizeDocument(index) }
+    func flushStateChanges() throws -> ClientRuntimeResponse { try state.flushStateChanges() }
 
     func dispatch(_ request: ClientRuntimeEventRequest) throws -> ClientRuntimeResponse {
         try state.dispatch(request)
