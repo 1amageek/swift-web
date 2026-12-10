@@ -926,6 +926,14 @@ package enum SwiftWebWasmRuntimeHostScript {
       }
 
       installNavigationListeners() {
+        this.renderedScrollEntry = this.ensureScrollEntry();
+        window.addEventListener("scroll", () => {
+          if (!this.pendingTraversal && this.metrics.ready &&
+              this.renderedScrollEntry === this.scrollEntry(window.history.state)) {
+            this.rememberNavigationScroll(this.renderedScrollEntry);
+          }
+        }, { passive: true });
+
         document.addEventListener("click", (event) => {
           const anchor = navigationAnchorForEvent(event);
           if (!anchor) {
@@ -934,12 +942,7 @@ package enum SwiftWebWasmRuntimeHostScript {
           const target = new URL(anchor.getAttribute("href"), window.location.href);
           event.preventDefault();
           event.stopPropagation();
-          this.eventQueue = this.eventQueue
-            .then(() => this.navigateServerDocument(target.href, { history: "push" }))
-            .catch((error) => {
-              console.error("SwiftWeb navigation failed", error);
-              window.location.assign(target.href);
-            });
+          this.enqueueDocumentNavigation(target);
         }, true);
 
         window.addEventListener("popstate", (event) => {
@@ -947,14 +950,15 @@ package enum SwiftWebWasmRuntimeHostScript {
           const entry = this.scrollEntry(event.state);
           const repeatsURL = target.href === this.currentDocumentURL &&
             entry !== null && entry !== this.renderedScrollEntry;
+          const nativeFragment = this.isSameDocumentURL(target) && !repeatsURL && !this.pendingTraversal;
           this.historyRevision += 1;
-          if (this.isSameDocumentURL(target) && !repeatsURL && !this.pendingTraversal) {
-            this.currentDocumentURL = target.href;
-            this.renderedScrollEntry = entry;
-            return;
-          }
-          if (!this.pendingTraversal) {
+          if (!this.pendingTraversal && this.metrics.ready && (!nativeFragment || entry !== null)) {
             this.rememberNavigationScroll(this.renderedScrollEntry);
+          }
+          if (nativeFragment) {
+            this.currentDocumentURL = target.href;
+            this.renderedScrollEntry = this.ensureScrollEntry();
+            return;
           }
           const traversal = { entry };
           this.pendingTraversal = traversal;
@@ -975,6 +979,22 @@ package enum SwiftWebWasmRuntimeHostScript {
         });
       }
 
+      enqueueDocumentNavigation(target) {
+        const revision = this.historyRevision;
+        this.eventQueue = this.eventQueue
+          .then(() => {
+            if (revision === this.historyRevision) {
+              return this.navigateServerDocument(target.href, { history: "push" });
+            }
+          })
+          .catch((error) => {
+            if (revision === this.historyRevision) {
+              console.error("SwiftWeb navigation failed", error);
+              window.location.assign(target.href);
+            }
+          });
+      }
+
       scrollEntry(state) {
         const entry = state?.swiftWebScrollEntry;
         return typeof entry === "string" && entry.startsWith(this.scrollEntryPrefix) ? entry : null;
@@ -986,19 +1006,26 @@ package enum SwiftWebWasmRuntimeHostScript {
       }
 
       rememberNavigationScroll(entry) {
-        if (entry !== null) {
+        if (entry === null) {
+          return;
+        }
+        const position = this.navigationScrollPositions.get(entry);
+        if (position) {
+          position.left = window.scrollX;
+          position.top = window.scrollY;
+        } else {
           this.navigationScrollPositions.set(entry, { left: window.scrollX, top: window.scrollY });
         }
       }
 
-      rememberOutgoingHistoryEntry() {
+      ensureScrollEntry() {
         const state = window.history.state;
         let entry = this.scrollEntry(state);
         if (entry === null && (state === null || Object.getPrototypeOf(state) === Object.prototype)) {
           entry = this.createScrollEntry();
           window.history.replaceState({ ...state, swiftWebScrollEntry: entry }, "");
         }
-        this.rememberNavigationScroll(entry);
+        return entry;
       }
 
       scrollToNavigationDestination(url, entry) {
@@ -1121,12 +1148,7 @@ package enum SwiftWebWasmRuntimeHostScript {
             if (target.pathname === window.location.pathname) {
               continue;
             }
-            this.eventQueue = this.eventQueue
-              .then(() => this.navigateServerDocument(target.href, { history: "push" }))
-              .catch((error) => {
-                console.error("SwiftWeb navigation-stack transition failed", error);
-                window.location.assign(target.href);
-              });
+            this.enqueueDocumentNavigation(target);
           }
         };
         reconcile();
@@ -1277,6 +1299,13 @@ package enum SwiftWebWasmRuntimeHostScript {
         const isCurrent = () => historyMode === "popstate"
           ? this.pendingTraversal === options.traversal
           : this.historyRevision === historyRevision;
+        const navigateInBrowser = (url) => {
+          if (historyMode === "popstate") {
+            window.location.reload();
+          } else {
+            window.location.assign(url.href);
+          }
+        };
         if (!isCurrent()) {
           return;
         }
@@ -1284,7 +1313,6 @@ package enum SwiftWebWasmRuntimeHostScript {
           href: target.href,
           history: historyMode
         });
-        this.publishStatus(false, "navigating");
         this.publishMetrics();
 
         let response;
@@ -1315,7 +1343,7 @@ package enum SwiftWebWasmRuntimeHostScript {
         const finalURL = new URL(response.url || target.href, window.location.href);
         if (finalURL.origin !== window.location.origin) {
           this.recordMetric("navigation.fallback.crossOriginRedirect", { href: finalURL.href });
-          window.location.assign(finalURL.href);
+          navigateInBrowser(finalURL);
           return;
         }
         const contentType = response.headers.get("content-type") || "";
@@ -1325,11 +1353,11 @@ package enum SwiftWebWasmRuntimeHostScript {
             status: response.status,
             contentType
           });
-          window.location.assign(finalURL.href);
+          navigateInBrowser(finalURL);
           return;
         }
-        if (response.redirected && target.hash) {
-          window.location.assign(target.href);
+        if (response.redirected && (historyMode === "popstate" || target.hash)) {
+          navigateInBrowser(target);
           return;
         }
         if (!finalURL.hash) {
@@ -1351,7 +1379,7 @@ package enum SwiftWebWasmRuntimeHostScript {
         this.publishMetrics();
         const changesEntry = finalURL.href !== window.location.href;
         if (historyMode === "push" && changesEntry) {
-          this.rememberOutgoingHistoryEntry();
+          this.rememberNavigationScroll(this.ensureScrollEntry());
           window.history.pushState({ swiftWeb: true, swiftWebScrollEntry: this.createScrollEntry() }, "", finalURL.href);
           this.recordMetric("navigation.history.updated", {
             href: finalURL.href,
@@ -1365,15 +1393,29 @@ package enum SwiftWebWasmRuntimeHostScript {
             history: "replace"
           });
         }
-        this.renderedScrollEntry = this.scrollEntry(window.history.state);
+        this.renderedScrollEntry = this.ensureScrollEntry();
         this.currentDocumentURL = finalURL.href;
-        this.mergeServerDocument(html, {
-          mode: "navigation",
-          preserveClientNodes: false,
-          updateTitle: true
-        });
-        await this.rebootstrapServerDocument("navigation");
+        this.publishStatus(false, "navigating");
+        try {
+          this.mergeServerDocument(html, {
+            mode: "navigation",
+            preserveClientNodes: false,
+            updateTitle: true
+          });
+          await this.rebootstrapServerDocument("navigation");
+        } catch (error) {
+          if (!isCurrent() && !this.pendingTraversal) {
+            console.error("SwiftWeb navigation hydration failed", error);
+            window.location.reload();
+            return;
+          }
+          throw error;
+        }
         if (!isCurrent()) {
+          if (!this.pendingTraversal) {
+            this.publishStatus(true);
+            this.publishMetrics();
+          }
           return;
         }
         if (historyMode === "popstate" || changesEntry) {

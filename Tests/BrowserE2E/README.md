@@ -248,4 +248,7 @@ node navigation-scroll.mjs /path/to/runtime-host.js --webkit
 
 The fixture drives the host through real link clicks, history traversal, and
 invalidation. It covers the top of a new route, fragments, entry-specific
-positions for repeated URLs, and a newer traversal superseding a pending one.
+positions for repeated URLs, and native fragment entries restored across routes.
+Controlled response delays exercise a newer traversal superseding a pending
+request and queued link or stack requests, fragment selection during a pending
+fetch, and a redirect during forward navigation without an extra history entry.

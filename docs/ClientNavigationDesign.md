@@ -132,21 +132,26 @@ downloading or restarting the 57 MB runtime artifact.
 | Browser feature | Contract |
 |---|---|
 | New route | After the body and its initial bundles are ready, scroll the document to the fragment target or to the top. |
-| Back / forward | `popstate` fetches and merges the target route without pushing another entry, then restores its last recorded document position. |
-| Hash links | Same-document hash links remain native. Cross-route fragments are resolved against the new body. |
+| Back / forward | `popstate` supersedes earlier queued navigation and restores the selected entry without pushing another one. Redirects use a native reload of the selected entry. |
+| Hash links | Same-document hash links remain native and their entries participate in later cross-route restoration. Cross-route fragments are resolved against the new body. |
 | Invalidation | Keep the current scroll position. |
 | Modifier click | Native browser handling. |
 | New tab/window target | Native browser handling. |
 | Reload | Native full reload. |
 | Address bar navigation | Native full navigation. |
 
-The host captures the outgoing document position at navigation boundaries. It
-identifies enhanced entries in browser history and stores positions for the
-lifetime of the document. The same URL may have distinct entries. The browser
-still owns native scroll restoration. A pending traversal cannot overwrite the
-previously captured position or apply its destination scroll once another
-traversal has superseded it. If no position is available, the destination uses
-its fragment or the top of the document.
+The host stores document positions by history entry for the lifetime of the
+host. It observes scrolling on the current entry before a native fragment can
+move the viewport. The browser still owns native fragment scrolling and
+same-document restoration. The host applies saved positions after a cross-route
+merge, when the target document can accommodate them. A missing position uses
+the destination fragment or the top of the document.
+
+The shared navigation queue records a link or stack request's history revision
+at enqueue time. A newer history selection prevents older work from committing
+history, body, or scroll. Fetching a destination leaves the rendered document
+ready. Once its body is being replaced, readiness returns after hydration, even
+if a native fragment has superseded that route's planned scroll.
 
 ## Security And Scope
 
