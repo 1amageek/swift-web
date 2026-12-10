@@ -19,3 +19,11 @@ Scheduled invalidation requests work from the bundle owner; it must not precompu
 
 ## Evidence Scope
 The Calendar composition uses one standard browser bundle with Embedded SSR. This change verifies sibling document coordination inside that bundle owner; cross-bundle live-index coordination is not changed or certified by this task.
+
+## Client Navigation Scroll
+
+- A new enhanced route starts at the document top or at its URL fragment after the destination body is ready.
+- Back and forward restore the position recorded for the destination history entry, including when two entries have the same URL. A superseded traversal cannot apply its scroll position.
+- Same-document fragment links use the browser's behavior. Invalidation preserves document scroll.
+
+The [browser navigation contract](docs/ClientNavigationDesign.md#browser-behavior) defines ownership and fallback behavior. [Browser E2E](Tests/BrowserE2E/README.md#client-navigation-scroll) exercises the runtime with real history entries.

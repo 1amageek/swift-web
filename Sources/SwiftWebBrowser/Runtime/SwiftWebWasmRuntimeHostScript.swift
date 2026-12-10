@@ -118,6 +118,12 @@ package enum SwiftWebWasmRuntimeHostScript {
         this.bootstrappedBundleIDs = new Set();
         this.hotUpdateContentHashes = new Map();
         this.currentDocumentURL = window.location.href;
+        this.scrollEntryPrefix = `${window.performance.timeOrigin}:`;
+        this.nextScrollEntry = 0;
+        this.navigationScrollPositions = new Map();
+        this.renderedScrollEntry = null;
+        this.historyRevision = 0;
+        this.pendingTraversal = null;
         this.metrics = this.createMetrics();
         this.recordMetric("runtime.created");
       }
@@ -936,19 +942,87 @@ package enum SwiftWebWasmRuntimeHostScript {
             });
         }, true);
 
-        window.addEventListener("popstate", () => {
+        window.addEventListener("popstate", (event) => {
           const target = new URL(window.location.href);
-          if (this.isSameDocumentURL(target)) {
+          const entry = this.scrollEntry(event.state);
+          const repeatsURL = target.href === this.currentDocumentURL &&
+            entry !== null && entry !== this.renderedScrollEntry;
+          this.historyRevision += 1;
+          if (this.isSameDocumentURL(target) && !repeatsURL && !this.pendingTraversal) {
             this.currentDocumentURL = target.href;
+            this.renderedScrollEntry = entry;
             return;
           }
+          if (!this.pendingTraversal) {
+            this.rememberNavigationScroll(this.renderedScrollEntry);
+          }
+          const traversal = { entry };
+          this.pendingTraversal = traversal;
           this.eventQueue = this.eventQueue
-            .then(() => this.navigateServerDocument(target.href, { history: "popstate" }))
+            .then(() => this.navigateServerDocument(target.href, { history: "popstate", traversal }))
             .catch((error) => {
+              if (this.pendingTraversal !== traversal) {
+                return;
+              }
               console.error("SwiftWeb history navigation failed", error);
               window.location.reload();
+            })
+            .finally(() => {
+              if (this.pendingTraversal === traversal) {
+                this.pendingTraversal = null;
+              }
             });
         });
+      }
+
+      scrollEntry(state) {
+        const entry = state?.swiftWebScrollEntry;
+        return typeof entry === "string" && entry.startsWith(this.scrollEntryPrefix) ? entry : null;
+      }
+
+      createScrollEntry() {
+        this.nextScrollEntry += 1;
+        return this.scrollEntryPrefix + this.nextScrollEntry;
+      }
+
+      rememberNavigationScroll(entry) {
+        if (entry !== null) {
+          this.navigationScrollPositions.set(entry, { left: window.scrollX, top: window.scrollY });
+        }
+      }
+
+      rememberOutgoingHistoryEntry() {
+        const state = window.history.state;
+        let entry = this.scrollEntry(state);
+        if (entry === null && (state === null || Object.getPrototypeOf(state) === Object.prototype)) {
+          entry = this.createScrollEntry();
+          window.history.replaceState({ ...state, swiftWebScrollEntry: entry }, "");
+        }
+        this.rememberNavigationScroll(entry);
+      }
+
+      scrollToNavigationDestination(url, entry) {
+        const savedPosition = this.navigationScrollPositions.get(entry);
+        if (savedPosition) {
+          window.scrollTo({ ...savedPosition, behavior: "instant" });
+          return;
+        }
+        if (url.hash) {
+          const fragment = url.hash.slice(1);
+          let name = fragment;
+          try {
+            name = decodeURIComponent(fragment);
+          } catch {
+            // Preserve literal IDs when an escape is malformed.
+          }
+          const target = document.getElementById(name) ?? Array.from(document.getElementsByName(name))
+            .find((element) => element instanceof HTMLAnchorElement);
+          if (target) {
+            target.scrollIntoView({ behavior: "instant", block: "start" });
+            return;
+          }
+        }
+        window.scrollTo({ left: 0, top: 0, behavior: "instant" });
       }
 
       isSameDocumentURL(target) {
@@ -1199,6 +1273,13 @@ package enum SwiftWebWasmRuntimeHostScript {
         const target = new URL(href || window.location.href, window.location.href);
         const startedAt = this.now();
         const historyMode = options.history || "push";
+        const historyRevision = this.historyRevision;
+        const isCurrent = () => historyMode === "popstate"
+          ? this.pendingTraversal === options.traversal
+          : this.historyRevision === historyRevision;
+        if (!isCurrent()) {
+          return;
+        }
         this.recordMetric("navigation.start", {
           href: target.href,
           history: historyMode
@@ -1218,11 +1299,17 @@ package enum SwiftWebWasmRuntimeHostScript {
             }
           });
         } catch (error) {
+          if (!isCurrent()) {
+            return;
+          }
           this.recordMetric("navigation.fetch.failed", {
             href: target.href,
             error: String(error && error.message ? error.message : error)
           });
           throw error;
+        }
+        if (!isCurrent()) {
+          return;
         }
 
         const finalURL = new URL(response.url || target.href, window.location.href);
@@ -1241,8 +1328,18 @@ package enum SwiftWebWasmRuntimeHostScript {
           window.location.assign(finalURL.href);
           return;
         }
+        if (response.redirected && target.hash) {
+          window.location.assign(target.href);
+          return;
+        }
+        if (!finalURL.hash) {
+          finalURL.hash = target.hash;
+        }
 
         const html = await response.text();
+        if (!isCurrent()) {
+          return;
+        }
         this.recordMetric("navigation.fetch.complete", {
           href: finalURL.href,
           history: historyMode,
@@ -1252,19 +1349,23 @@ package enum SwiftWebWasmRuntimeHostScript {
           durationMs: this.durationSince(fetchStartedAt)
         });
         this.publishMetrics();
-        if (historyMode === "push" && finalURL.href !== window.location.href) {
-          window.history.pushState({ swiftWeb: true }, "", finalURL.href);
+        const changesEntry = finalURL.href !== window.location.href;
+        if (historyMode === "push" && changesEntry) {
+          this.rememberOutgoingHistoryEntry();
+          window.history.pushState({ swiftWeb: true, swiftWebScrollEntry: this.createScrollEntry() }, "", finalURL.href);
           this.recordMetric("navigation.history.updated", {
             href: finalURL.href,
             history: "push"
           });
-        } else if (historyMode === "replace" && finalURL.href !== window.location.href) {
-          window.history.replaceState({ swiftWeb: true }, "", finalURL.href);
+        } else if (historyMode === "replace" && changesEntry) {
+          this.navigationScrollPositions.delete(this.renderedScrollEntry);
+          window.history.replaceState({ swiftWeb: true, swiftWebScrollEntry: this.createScrollEntry() }, "", finalURL.href);
           this.recordMetric("navigation.history.updated", {
             href: finalURL.href,
             history: "replace"
           });
         }
+        this.renderedScrollEntry = this.scrollEntry(window.history.state);
         this.currentDocumentURL = finalURL.href;
         this.mergeServerDocument(html, {
           mode: "navigation",
@@ -1272,6 +1373,12 @@ package enum SwiftWebWasmRuntimeHostScript {
           updateTitle: true
         });
         await this.rebootstrapServerDocument("navigation");
+        if (!isCurrent()) {
+          return;
+        }
+        if (historyMode === "popstate" || changesEntry) {
+          this.scrollToNavigationDestination(finalURL, historyMode === "popstate" ? options.traversal.entry : null);
+        }
         this.publishStatus(true);
         this.recordMetric("navigation.complete", {
           href: finalURL.href,

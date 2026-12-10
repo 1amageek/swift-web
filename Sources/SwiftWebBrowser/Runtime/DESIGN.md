@@ -13,6 +13,9 @@ Swift mutation transactions and reconciliation remain owned by
 [Components](../../SwiftWebUI/Components/DESIGN.md). Content and routing policy
 belong to applications.
 
+The host also owns the enhanced navigation scroll lifecycle described in
+[Client Navigation](../../../docs/ClientNavigationDesign.md#browser-behavior).
+
 ## Related Designs
 
 | Design | Relationship | Contract used | Summary | Cautions |

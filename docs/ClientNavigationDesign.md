@@ -131,12 +131,22 @@ downloading or restarting the 57 MB runtime artifact.
 
 | Browser feature | Contract |
 |---|---|
-| Back / forward | `popstate` fetches and merges the target route without pushing another entry. |
-| Hash links | Same-document hash links remain native so browser scrolling and focus behavior are preserved. |
+| New route | After the body and its initial bundles are ready, scroll the document to the fragment target or to the top. |
+| Back / forward | `popstate` fetches and merges the target route without pushing another entry, then restores its last recorded document position. |
+| Hash links | Same-document hash links remain native. Cross-route fragments are resolved against the new body. |
+| Invalidation | Keep the current scroll position. |
 | Modifier click | Native browser handling. |
 | New tab/window target | Native browser handling. |
 | Reload | Native full reload. |
 | Address bar navigation | Native full navigation. |
+
+The host captures the outgoing document position at navigation boundaries. It
+identifies enhanced entries in browser history and stores positions for the
+lifetime of the document. The same URL may have distinct entries. The browser
+still owns native scroll restoration. A pending traversal cannot overwrite the
+previously captured position or apply its destination scroll once another
+traversal has superseded it. If no position is available, the destination uses
+its fragment or the top of the document.
 
 ## Security And Scope
 

@@ -234,3 +234,18 @@ it does not establish a cold-start performance budget. Record build-phase timing
 from the JSON report when evaluating developer experience regressions. The full
 release acceptance contract is in
 [`docs/DevServerReconcilerVerification.md`](../../docs/DevServerReconcilerVerification.md).
+
+## Client Navigation Scroll
+
+Export the runtime with `sweb browser-assets --output <directory>`, then
+run the focused fixture against `<directory>/__swiftweb/wasm/runtime-host.js`
+in both engines. Chromium uses the installed Google Chrome channel.
+
+```bash
+node navigation-scroll.mjs /path/to/runtime-host.js
+node navigation-scroll.mjs /path/to/runtime-host.js --webkit
+```
+
+The fixture drives the host through real link clicks, history traversal, and
+invalidation. It covers the top of a new route, fragments, entry-specific
+positions for repeated URLs, and a newer traversal superseding a pending one.
