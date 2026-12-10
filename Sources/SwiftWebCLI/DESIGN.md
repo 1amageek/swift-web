@@ -61,6 +61,8 @@ selected package and its tests.
 the exact framework host script and selected JavaScriptKit runtime under their
 framework-owned URL paths. It reads both inputs before writing either output,
 uses atomic file writes, fails on absent runtime sources and performs no build,
-network call or deployment. A host serving Embedded pages can serve these files
+network call or deployment. Runtime discovery starts at the selected application
+checkout and its ancestors. An unrelated framework build checkout cannot supply
+the export. A host serving Embedded pages can serve these files
 alongside the compiled client bundle without loading a page actor or database.
 The application/deployment owns the client WASM asset and static host binding.

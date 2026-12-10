@@ -309,11 +309,12 @@ package enum SwiftWebJavaScriptKitRuntimeScript {
 
     package static func load(
         packageDirectory: URL,
-        fileManager: FileManager = .default
+        fileManager: FileManager = .default,
+        allowFrameworkCheckout: Bool = true
     ) throws -> String {
         let candidates = scriptCandidates(
             currentDirectory: packageDirectory,
-            sourceFile: URL(fileURLWithPath: #filePath),
+            sourceFile: allowFrameworkCheckout ? URL(fileURLWithPath: #filePath) : nil,
             fileManager: fileManager
         )
 
@@ -330,7 +331,7 @@ package enum SwiftWebJavaScriptKitRuntimeScript {
 
     package static func scriptCandidates(
         currentDirectory: URL,
-        sourceFile: URL,
+        sourceFile: URL?,
         fileManager: FileManager
     ) -> [URL] {
         var candidates: [URL] = []
@@ -352,8 +353,10 @@ package enum SwiftWebJavaScriptKitRuntimeScript {
             append(root.appendingPathComponent(swiftPMRelativePath))
         }
 
-        for root in packageRoots(from: sourceFile.deletingLastPathComponent(), fileManager: fileManager) {
-            append(root.appendingPathComponent(swiftPMRelativePath))
+        if let sourceFile {
+            for root in packageRoots(from: sourceFile.deletingLastPathComponent(), fileManager: fileManager) {
+                append(root.appendingPathComponent(swiftPMRelativePath))
+            }
         }
 
         return candidates

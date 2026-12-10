@@ -23,7 +23,10 @@ struct BrowserAssetsCommand {
 
     func run() throws {
         let host = SwiftWebWasmRuntimeHostScript.source
-        let runtime = try SwiftWebJavaScriptKitRuntimeScript.load(packageDirectory: packageDirectory)
+        let runtime = try SwiftWebJavaScriptKitRuntimeScript.load(
+            packageDirectory: packageDirectory,
+            allowFrameworkCheckout: false
+        )
         let directory = outputDirectory.appendingPathComponent("__swiftweb/wasm", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try host.write(to: directory.appendingPathComponent("runtime-host.js"), atomically: true, encoding: .utf8)
