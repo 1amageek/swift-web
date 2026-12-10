@@ -33,8 +33,8 @@ sweb storyboard [prepare|build|dev] [--package-path <directory>] [--environment 
 ## Project Creation
 
 `sweb new` writes an app library package, source files, `sweb.json`, and
-generated launch packages. The default template uses SwiftWeb 0.14.0 and SwiftHTML
-0.16.1 dependencies.
+generated launch packages. The default template uses SwiftWeb 0.15.0 and SwiftHTML
+0.17.0 dependencies.
 
 ```mermaid
 flowchart LR

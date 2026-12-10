@@ -5,9 +5,9 @@ optional Swift WASM browser runtime. Applications describe routes and complete
 HTML documents in Swift, use SwiftWebUI for higher-level components, and opt
 individual client components into hydration, local state, and browser events.
 
-> SwiftWeb 0.14.0 is a developer preview requiring the pinned Swift 6.4
-> development snapshot. This README describes the released Service Actor
-> routing and adapter contracts. See [0.14.0](CHANGELOG.md#0140---2026-09-08).
+> SwiftWeb 0.15.0 is a developer preview. Use the pinned Swift 6.4 snapshot
+> or an explicitly supported Swift release with its matching WASM SDK.
+> See [0.15.0](CHANGELOG.md#0150---2026-12-10).
 
 ## What You Build
 
@@ -31,7 +31,8 @@ flowchart LR
 
 ## Requirements
 
-SwiftWeb pins the host toolchain and WASM SDK to the same snapshot.
+The host toolchain and WASM SDK use the same version. The defaults below
+apply when a supported official release pair is not explicitly selected.
 
 | Item | Required value |
 |---|---|
@@ -47,14 +48,14 @@ See [Toolchain](docs/Toolchain.md) for discovery rules and optional overrides.
 
 ## Quick Start
 
-### Release 0.14.0
+### Release 0.15.0
 
-Install the `sweb` executable from the 0.14.0 release with
+Install the `sweb` executable from the 0.15.0 release with
 [Mint](https://github.com/yonaskolb/Mint):
 
 ```bash
 export PATH="$SWIFT_WEB_TOOLCHAIN_BIN:$PATH"
-mint install 1amageek/swift-web@0.14.0 sweb
+mint install 1amageek/swift-web@0.15.0 sweb
 sweb --help
 ```
 
@@ -83,8 +84,8 @@ let package = Package(
         .library(name: "MyApp", targets: ["MyApp"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/1amageek/swift-web.git", from: "0.14.0"),
-        .package(url: "https://github.com/1amageek/swift-html.git", from: "0.16.1"),
+        .package(url: "https://github.com/1amageek/swift-web.git", from: "0.15.0"),
+        .package(url: "https://github.com/1amageek/swift-html.git", from: "0.17.0"),
     ],
     targets: [
         .target(

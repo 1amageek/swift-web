@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.15.0 - 2026-12-10
+
+| Area | Included |
+|---|---|
+| Browser navigation | Starts new routes at the top or the selected fragment, restores scroll by history entry, and moves focus to fragment targets. Cancels superseded document reads and keeps late refreshes from replacing a newer page. |
+| Embedded SSR | Emits external browser-runtime descriptors, supports scene-bound Actor requests, and preserves mounted component identity and environment across SSR and browser hydration. The browser runtime uses standard WASM. |
+| Client rendering | Reconciles separately mounted components against the committed document index. Applies animation transactions to scoped changes and native presentations. |
+| Toolchain | Keeps the pinned Swift 6.4 development snapshot and supports explicitly selected official Swift 6.4.0 and 6.4.1 toolchain and SDK pairs. |
+| Migration | Storyboard is maintained in [swift-web-storyboard](https://github.com/1amageek/swift-web-storyboard). Use the standalone package in place of the former SwiftWeb Storyboard products. |
+| Dependencies | Uses the released SwiftHTML `0.17.0` package for scoped animations and client hydration. |
+
 ## 0.14.0 - 2026-09-08
 
 Developer preview requiring the pinned Swift 6.4 2026-08-14 toolchain and matching SDKs.

@@ -4,7 +4,7 @@
 
 SwiftWeb is the system package for server-rendered Swift applications and
 optional Swift WASM browser runtimes. This document is the package-level master
-for the 0.14.0 release.
+for the 0.15.0 release.
 
 SwiftWeb preserves Swift Distributed Actor declarations and calls as the
 application-facing model for identity-scoped remote participants. Deployment
