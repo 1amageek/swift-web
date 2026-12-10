@@ -132,7 +132,7 @@ struct MountedDocumentTests {
         }
         index = try #require(updated?.hydrationIndex)
         for id in ["first-action", "second-action"] {
-            #expect(index.nodes.contains { $0.attributes.contains { $0.name == "id" && $0.value == id } })
+            #expect(index.nodes.contains { $0.attributes.contains { $0.name == "id" && $0.value == id } }, "Missing \(id) after dispatch")
         }
         #expect(Set(index.nodes.map(\.id)).count == index.nodes.count)
         var status = runtime.shutdown()

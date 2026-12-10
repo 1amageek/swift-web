@@ -303,7 +303,7 @@ private final class ClientBundleRuntimeEntrypointState: Sendable {
                 length: length
             )
             #endif
-            let response = try bootstrap(request)
+            let response = try bootstrapWithExclusiveAccess(request)
             try responseStorage.store(response)
         }
     }
@@ -321,7 +321,7 @@ private final class ClientBundleRuntimeEntrypointState: Sendable {
                 length: length
             )
             #endif
-            let response = try dispatch(request)
+            let response = try dispatchWithExclusiveAccess(request)
             try responseStorage.store(response)
         }
     }
@@ -574,13 +574,13 @@ private final class ClientBundleRuntimeEntrypointState: Sendable {
 
     func bootstrapStatus(_ request: ClientRuntimeBootstrapRequest) -> UInt32 {
         performOperation {
-            try responseStorage.store(try bootstrap(request))
+            try responseStorage.store(try bootstrapWithExclusiveAccess(request))
         }
     }
 
     func dispatchStatus(_ request: ClientRuntimeEventRequest) -> UInt32 {
         performOperation {
-            try responseStorage.store(try dispatch(request))
+            try responseStorage.store(try dispatchWithExclusiveAccess(request))
         }
     }
 
@@ -605,6 +605,12 @@ private final class ClientBundleRuntimeEntrypointState: Sendable {
     }
 
     func bootstrap(_ request: ClientRuntimeBootstrapRequest) throws -> ClientRuntimeResponse {
+        try accessGate.withExclusiveAccess {
+            try bootstrapWithExclusiveAccess(request)
+        }
+    }
+
+    private func bootstrapWithExclusiveAccess(_ request: ClientRuntimeBootstrapRequest) throws -> ClientRuntimeResponse {
         guard runtimeState.withLock({ $0.shutdownPhase == .idle }) else {
             throw ClientRuntimeBridgeError.shutDown
         }
@@ -700,6 +706,12 @@ private final class ClientBundleRuntimeEntrypointState: Sendable {
     }
 
     func dispatch(_ request: ClientRuntimeEventRequest) throws -> ClientRuntimeResponse {
+        try accessGate.withExclusiveAccess {
+            try dispatchWithExclusiveAccess(request)
+        }
+    }
+
+    private func dispatchWithExclusiveAccess(_ request: ClientRuntimeEventRequest) throws -> ClientRuntimeResponse {
         let state = runtimeState.withLock { state in
             (
                 runtimeEntries: state.runtimeEntries,
