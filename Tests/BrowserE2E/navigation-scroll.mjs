@@ -11,21 +11,22 @@ const script = await readFile(asset, "utf8") + `
   runtime.instances.set("navigation-fixture", {});
   runtime.installNavigationListeners();
   runtime.installNavigationStackReconciler();
+  runtime.installServerActionListeners();
   runtime.publishStatus(true);
 `;
 
 const origins = [];
-let heldNavigation;
+let heldRead;
 let redirectDetail = false;
-function pauseNavigation(path) {
-  assert.equal(heldNavigation, undefined);
+function pauseDocumentRead(path, { header = "x-swiftweb-navigation", flushHeaders = false } = {}) {
+  assert.equal(heldRead, undefined);
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
-      heldNavigation = undefined;
-      reject(new Error(`No navigation request for ${path}`));
+      heldRead = undefined;
+      reject(new Error(`No document read for ${path}`));
     }, 4000);
     timer.unref();
-    heldNavigation = { path, received: send => { clearTimeout(timer); resolve(send); } };
+    heldRead = { path, header, flushHeaders, received: send => { clearTimeout(timer); resolve(send); } };
   });
 }
 
@@ -43,13 +44,16 @@ const server = createServer((request, response) => {
     response.end();
     return;
   }
+  if (path === "/refresh") {
+    response.writeHead(200, { "Content-Type": "application/json" });
+    response.end(JSON.stringify({ kind: "invalidate" }));
+    return;
+  }
   const title = path === "/list" ? "List" : path === "/detail" ? "Detail" : "Third";
-  const send = () => {
-    response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    response.end(`<!doctype html><link rel="icon" href="data:,">
+  const html = `<!doctype html><link rel="icon" href="data:,">
     <title>${title}</title>
     <style>
-      html { scroll-behavior: smooth; }
+      html { scroll-behavior: smooth; overflow-anchor: none; }
       nav { position: fixed; top: 0; background: white; }
       main { padding-top: 28px; }
       h2 { margin: 0; }
@@ -59,17 +63,22 @@ const server = createServer((request, response) => {
     <nav><a href="/list">List</a> <a href="/detail">Detail</a> <a href="/third">Third</a>
       <a href="/detail#%E4%BC%9A%E5%A0%B4">Venue</a>
       <a href="#three">On this page</a></nav>
-    <main data-navigation-stack data-navigation-path="" style="height: ${title === "List" ? 1450 : 4000}px"><h1>${title}</h1>
+    <main data-navigation-stack data-navigation-path="" style="height: ${title === "List" ? 1450 : 4000}px"><h1 data-node="1">${title}</h1>
+      <form action="/refresh" method="post" data-server-action="true">
+        <button data-server-action-button="true">Refresh page</button>
+      </form>
       <h2 id="three">Schedule</h2><h2 id="会場">Venue details</h2></main>
-    <script type="module" src="/host.js"></script>`);
-  };
-  if (enhanced && path === heldNavigation?.path) {
-    const { received } = heldNavigation;
-    heldNavigation = undefined;
-    received(send);
+    <script type="module" src="/host.js"></script>`;
+  response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+  if (heldRead?.path === path && request.headers[heldRead.header]) {
+    const { received, flushHeaders } = heldRead;
+    heldRead = undefined;
+    const prefix = flushHeaders ? html.slice(0, 256) : "";
+    if (prefix) response.write(prefix);
+    received(() => response.end(html.slice(prefix.length)));
     return;
   }
-  send();
+  response.end(html);
 });
 await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
 const origin = `http://127.0.0.1:${server.address().port}`;
@@ -128,17 +137,26 @@ try {
       const fragmentURL = "/detail#%E4%BC%9A%E5%A0%B4";
       await follow("Venue", fragmentURL, "Detail");
       await assertScroll(1600, "cross-route fragment scrolls to its target");
+      assert.equal(await page.evaluate(() => document.activeElement.id), "会場");
+      await page.evaluate(() => document.querySelector("nav a").focus({ preventScroll: true }));
+      assert.equal(await page.locator("#会場").getAttribute("tabindex"), null);
       await scroll(1780);
       await traverse(-1, "/list", "List");
       await traverse(1, fragmentURL, "Detail");
       await assertScroll(1780, "saved scroll position takes precedence over the entry fragment");
 
-      const held = pauseNavigation("/list");
+      const countBeforeForward = origins.length;
+      const held = pauseDocumentRead("/list", { flushHeaders: true });
+      const listHeaders = page.waitForResponse(response => response.url() === origin + "/list"
+        && response.request().headers()["x-swiftweb-navigation"] === "client", { timeout: 4000 });
       await page.evaluate(() => history.back());
       const release = await held;
       try {
+        await listHeaders;
         await page.evaluate(() => history.forward());
         await page.waitForURL(origin + fragmentURL, { timeout: 4000 });
+        await page.waitForFunction(() => runtime.pendingTraversal === null, null, { timeout: 4000 });
+        assert.deepEqual(origins.slice(countBeforeForward), ["/list", "/detail"], "the selected route reads before the earlier response body arrives");
       } finally {
         release();
       }
@@ -150,7 +168,7 @@ try {
       await page.getByRole("link", { name: "On this page", exact: true }).click({ timeout: 4000 });
       await page.waitForFunction(() => window.scrollY === 1150, null, { timeout: 3000 });
       assert.equal(origins.length, beforeHash, "same-document fragment uses browser navigation");
-      await page.evaluate(() => runtime.invalidateServerDocument(location.href));
+      assert.equal(await page.evaluate(() => runtime.invalidateServerDocument(location.href)), true);
       await assertScroll(1150, "invalidation retains the current position");
 
       const nativeFragmentURL = "/detail#three";
@@ -165,7 +183,7 @@ try {
       await assertScroll(2600, "the position survives a native back before leaving the route");
 
       await follow("Third", "/third", "Third");
-      const pendingDetail = pauseNavigation("/detail");
+      const pendingDetail = pauseDocumentRead("/detail");
       await page.getByRole("link", { name: "Detail", exact: true }).click({ timeout: 4000 });
       const releaseDetail = await pendingDetail;
       const beforeBack = origins.length;
@@ -173,7 +191,7 @@ try {
         await page.getByRole("link", { name: "List", exact: true }).click({ timeout: 4000 });
         await page.evaluate(() => document.querySelector("[data-navigation-stack]").setAttribute("data-navigation-path", "stale"));
         await page.evaluate(() => history.back());
-        await page.waitForURL(origin + nativeFragmentURL, { timeout: 4000 });
+        await ready(nativeFragmentURL, "Detail");
       } finally {
         releaseDetail();
       }
@@ -182,7 +200,7 @@ try {
       assert.deepEqual(origins.slice(beforeBack), ["/detail"], "back skips both older queued requests");
       await assertScroll(2600, "back restores the selected entry after skipping queued requests");
 
-      const pendingList = pauseNavigation("/list");
+      const pendingList = pauseDocumentRead("/list");
       await page.getByRole("link", { name: "List", exact: true }).click({ timeout: 4000 });
       const releaseList = await pendingList;
       try {
@@ -216,6 +234,28 @@ try {
       }
       await ready(nativeFragmentURL, "Detail");
       await page.waitForFunction(() => scrollY === 1150, null, { timeout: 4000 });
+
+      for (const fromServerAction of [false, true]) {
+        await page.goto(origin + "/list", { timeout: 5000 });
+        await ready("/list", "List");
+        await follow("Detail", "/detail", "Detail");
+        const pausedRefresh = pauseDocumentRead("/detail", { header: "x-swiftweb-invalidation" });
+        if (fromServerAction) {
+          await page.getByRole("button", { name: "Refresh page" }).click({ timeout: 4000 });
+        } else {
+          await page.evaluate(() => { window.pendingRefresh = runtime.invalidateServerDocument(location.href); });
+        }
+        const releaseRefresh = await pausedRefresh;
+        try {
+          await traverse(-1, "/list", "List");
+          if (!fromServerAction) {
+            assert.equal(await page.evaluate(() => window.pendingRefresh), false);
+          }
+        } finally {
+          releaseRefresh();
+        }
+        assert.equal(await page.locator("h1").textContent(), "List");
+      }
 
       await page.goto(origin + "/list", { timeout: 5000 });
       await ready("/list", "List");

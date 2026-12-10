@@ -542,7 +542,10 @@ package enum SwiftWebDevHotReload {
           if (payload.kind === "serverRestarted" || payload.kind === "pagePatch") {
             const runtime = window.__swiftWebWasmRuntime;
             if (runtime && typeof runtime.invalidateServerDocument === "function") {
-              await runtime.invalidateServerDocument(window.location.href);
+              const applied = await runtime.invalidateServerDocument(window.location.href);
+              if (applied === false) {
+                return;
+              }
               showDevStatus("SwiftWeb HMR: page patched", "server");
               state.lastAppliedEvent = payload;
               state.lastAppliedEventAt = Date.now();

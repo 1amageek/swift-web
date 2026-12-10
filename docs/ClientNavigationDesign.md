@@ -133,8 +133,8 @@ downloading or restarting the 57 MB runtime artifact.
 |---|---|
 | New route | After the body and its initial bundles are ready, scroll the document to the fragment target or to the top. |
 | Back / forward | `popstate` supersedes earlier queued navigation and restores the selected entry without pushing another one. Redirects use a native reload of the selected entry. |
-| Hash links | Same-document hash links remain native and their entries participate in later cross-route restoration. Cross-route fragments are resolved against the new body. |
-| Invalidation | Keep the current scroll position. |
+| Hash links | Same-document hash links remain native and their entries participate in later cross-route restoration. A resolved cross-route fragment receives focus when it supplies the navigation position. |
+| Invalidation | Keep the current scroll position. A refresh applies only to the document that owned the request. |
 | Modifier click | Native browser handling. |
 | New tab/window target | Native browser handling. |
 | Reload | Native full reload. |
@@ -149,9 +149,16 @@ the destination fragment or the top of the document.
 
 The shared navigation queue records a link or stack request's history revision
 at enqueue time. A newer history selection prevents older work from committing
-history, body, or scroll. Fetching a destination leaves the rendered document
-ready. Once its body is being replaced, readiness returns after hydration, even
-if a native fragment has superseded that route's planned scroll.
+history, body, or scroll, and aborts the old navigation read through HTML body
+consumption. Fetching a destination leaves the rendered document ready. Once its
+body is being replaced, readiness returns after hydration, even if a native
+fragment has superseded that route's planned scroll.
+
+An invalidation owns a cancellable HTML read tied to the current rendered
+document. History traversal to a different document and a navigation commit
+cancel outstanding invalidations before the new document can receive patches.
+An aborted read reports that its patch was discarded. A server action's mutation
+request is separate from its subsequent document refresh.
 
 ## Security And Scope
 

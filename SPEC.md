@@ -23,8 +23,9 @@ The Calendar composition uses one standard browser bundle with Embedded SSR. Thi
 ## Client Navigation Scroll
 
 - A new enhanced route starts at the document top or at its URL fragment after the destination body is ready.
-- Back and forward restore the position recorded for the destination history entry, including repeated URLs and native fragment entries. A history selection supersedes earlier queued link and NavigationStack requests.
+- Back and forward restore the position recorded for the destination history entry, including repeated URLs and native fragment entries. A history selection supersedes earlier queued link and NavigationStack requests and cancels superseded document reads, including response bodies.
 - A redirect while traversing history completes through the browser at the existing entry, with the destination URL and rendered document in agreement.
-- Same-document fragment links use the browser's behavior. Superseding a route request with a fragment leaves the displayed document ready. Invalidation preserves document scroll.
+- Same-document fragment links use the browser's behavior. Superseding a route request with a fragment leaves the displayed document ready. An enhanced navigation to a fragment moves keyboard focus to its target when the fragment is applied.
+- Invalidation preserves scroll on its owning document. A response from an invalidation interrupted by a document replacement cannot update the new document.
 
 The [browser navigation contract](docs/ClientNavigationDesign.md#browser-behavior) defines ownership and fallback behavior. [Browser E2E](Tests/BrowserE2E/README.md#client-navigation-scroll) exercises the runtime with real history entries.

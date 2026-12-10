@@ -249,6 +249,8 @@ node navigation-scroll.mjs /path/to/runtime-host.js --webkit
 The fixture drives the host through real link clicks, history traversal, and
 invalidation. It covers the top of a new route, fragments, entry-specific
 positions for repeated URLs, and native fragment entries restored across routes.
-Controlled response delays exercise a newer traversal superseding a pending
-request and queued link or stack requests, fragment selection during a pending
-fetch, and a redirect during forward navigation without an extra history entry.
+Controlled response delays exercise traversal without waiting for superseded
+navigation or invalidation reads. They also cover queued links and stacks,
+fragment selection during a pending fetch, and forward redirects without an
+extra history entry. Cross-route fragments verify actual focus and restore
+temporary focusability on blur.

@@ -124,6 +124,8 @@ package enum SwiftWebWasmRuntimeHostScript {
         this.renderedScrollEntry = null;
         this.historyRevision = 0;
         this.pendingTraversal = null;
+        this.activeNavigationRead = null;
+        this.activePageRefreshes = new Set();
         this.metrics = this.createMetrics();
         this.recordMetric("runtime.created");
       }
@@ -952,6 +954,7 @@ package enum SwiftWebWasmRuntimeHostScript {
             entry !== null && entry !== this.renderedScrollEntry;
           const nativeFragment = this.isSameDocumentURL(target) && !repeatsURL && !this.pendingTraversal;
           this.historyRevision += 1;
+          this.activeNavigationRead?.abort();
           if (!this.pendingTraversal && this.metrics.ready && (!nativeFragment || entry !== null)) {
             this.rememberNavigationScroll(this.renderedScrollEntry);
           }
@@ -960,6 +963,7 @@ package enum SwiftWebWasmRuntimeHostScript {
             this.renderedScrollEntry = this.ensureScrollEntry();
             return;
           }
+          this.cancelPageRefreshes();
           const traversal = { entry };
           this.pendingTraversal = traversal;
           this.eventQueue = this.eventQueue
@@ -1045,11 +1049,33 @@ package enum SwiftWebWasmRuntimeHostScript {
           const target = document.getElementById(name) ?? Array.from(document.getElementsByName(name))
             .find((element) => element instanceof HTMLAnchorElement);
           if (target) {
+            this.focusNavigationFragment(target);
             target.scrollIntoView({ behavior: "instant", block: "start" });
             return;
           }
         }
         window.scrollTo({ left: 0, top: 0, behavior: "instant" });
+      }
+
+      focusNavigationFragment(target) {
+        if (typeof target.focus !== "function") {
+          return;
+        }
+        target.focus({ preventScroll: true });
+        if (document.activeElement === target || target.hasAttribute("tabindex")) {
+          return;
+        }
+        target.setAttribute("tabindex", "-1");
+        target.focus({ preventScroll: true });
+        if (document.activeElement !== target) {
+          target.removeAttribute("tabindex");
+          return;
+        }
+        target.addEventListener("blur", () => {
+          if (target.getAttribute("tabindex") === "-1") {
+            target.removeAttribute("tabindex");
+          }
+        }, { once: true });
       }
 
       isSameDocumentURL(target) {
@@ -1275,20 +1301,45 @@ package enum SwiftWebWasmRuntimeHostScript {
       }
 
       async invalidateServerDocument(path) {
-        const target = new URL(path || window.location.href, window.location.href);
-        const response = await fetch(target.href, {
-          credentials: "same-origin",
-          headers: {
-            "Accept": "text/html",
-            "X-SwiftWeb-Invalidation": "page",
-            ...this.csrfHeaders()
-          }
-        });
-        if (!response.ok) {
-          throw new Error(`SwiftWeb page invalidation failed with ${response.status}: ${target.pathname}`);
+        if (this.pendingTraversal) {
+          return false;
         }
-        const html = await response.text();
-        this.mergeServerDocument(html);
+        const target = new URL(path || window.location.href, window.location.href);
+        const refresh = new AbortController();
+        this.activePageRefreshes.add(refresh);
+        try {
+          const response = await fetch(target.href, {
+            credentials: "same-origin",
+            signal: refresh.signal,
+            headers: {
+              "Accept": "text/html",
+              "X-SwiftWeb-Invalidation": "page",
+              ...this.csrfHeaders()
+            }
+          });
+          if (!response.ok) {
+            throw new Error(`SwiftWeb page invalidation failed with ${response.status}: ${target.pathname}`);
+          }
+          const html = await response.text();
+          if (refresh.signal.aborted) {
+            return false;
+          }
+          this.mergeServerDocument(html);
+          return true;
+        } catch (error) {
+          if (refresh.signal.aborted) {
+            return false;
+          }
+          throw error;
+        } finally {
+          this.activePageRefreshes.delete(refresh);
+        }
+      }
+
+      cancelPageRefreshes() {
+        for (const refresh of this.activePageRefreshes) {
+          refresh.abort();
+        }
       }
 
       async navigateServerDocument(href, options = {}) {
@@ -1316,16 +1367,49 @@ package enum SwiftWebWasmRuntimeHostScript {
         this.publishMetrics();
 
         let response;
+        let finalURL;
+        let contentType;
+        let html;
+        const read = new AbortController();
+        this.activeNavigationRead = read;
         const fetchStartedAt = this.now();
         try {
           response = await fetch(target.href, {
             credentials: "same-origin",
+            signal: read.signal,
             headers: {
               "Accept": "text/html",
               "X-SwiftWeb-Navigation": "client",
               ...this.csrfHeaders()
             }
           });
+          if (!isCurrent()) {
+            return;
+          }
+          finalURL = new URL(response.url || target.href, window.location.href);
+          if (finalURL.origin !== window.location.origin) {
+            this.recordMetric("navigation.fallback.crossOriginRedirect", { href: finalURL.href });
+            navigateInBrowser(finalURL);
+            return;
+          }
+          contentType = response.headers.get("content-type") || "";
+          if (!response.ok || !contentType.includes("text/html")) {
+            this.recordMetric("navigation.fallback.native", {
+              href: finalURL.href,
+              status: response.status,
+              contentType
+            });
+            navigateInBrowser(finalURL);
+            return;
+          }
+          if (response.redirected && (historyMode === "popstate" || target.hash)) {
+            navigateInBrowser(target);
+            return;
+          }
+          if (!finalURL.hash) {
+            finalURL.hash = target.hash;
+          }
+          html = await response.text();
         } catch (error) {
           if (!isCurrent()) {
             return;
@@ -1335,39 +1419,13 @@ package enum SwiftWebWasmRuntimeHostScript {
             error: String(error && error.message ? error.message : error)
           });
           throw error;
+        } finally {
+          this.activeNavigationRead = null;
         }
         if (!isCurrent()) {
           return;
         }
-
-        const finalURL = new URL(response.url || target.href, window.location.href);
-        if (finalURL.origin !== window.location.origin) {
-          this.recordMetric("navigation.fallback.crossOriginRedirect", { href: finalURL.href });
-          navigateInBrowser(finalURL);
-          return;
-        }
-        const contentType = response.headers.get("content-type") || "";
-        if (!response.ok || !contentType.includes("text/html")) {
-          this.recordMetric("navigation.fallback.native", {
-            href: finalURL.href,
-            status: response.status,
-            contentType
-          });
-          navigateInBrowser(finalURL);
-          return;
-        }
-        if (response.redirected && (historyMode === "popstate" || target.hash)) {
-          navigateInBrowser(target);
-          return;
-        }
-        if (!finalURL.hash) {
-          finalURL.hash = target.hash;
-        }
-
-        const html = await response.text();
-        if (!isCurrent()) {
-          return;
-        }
+        this.cancelPageRefreshes();
         this.recordMetric("navigation.fetch.complete", {
           href: finalURL.href,
           history: historyMode,
