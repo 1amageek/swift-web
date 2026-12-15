@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.16.0 - 2026-12-15
+
+SwiftWeb 0.16.0 is a source-package developer preview using [SwiftHTML 0.18.0](https://github.com/1amageek/swift-html/releases/tag/0.18.0).
+
+- Browser assets support content digests and response validators. A rejected cached module gets one network retry, and invalid modules stay out of persistent storage.
+- Version mismatches during startup and deferred loads share a single recovery path. Automatic reloads are bounded per tab and URL until a successful interaction.
+- Client runtime payloads use the shared wire codec. The browser module check guards compressed size and unexpected ICU data.
+- The CLI and sample applications use the new package versions.
+
 ## 0.15.0 - 2026-12-10
 
 | Area | Included |

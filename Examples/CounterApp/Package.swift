@@ -11,8 +11,8 @@ let package = Package(
         .library(name: "CounterApp", targets: ["CounterApp"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/1amageek/swift-web.git", from: "0.15.0"),
-        .package(url: "https://github.com/1amageek/swift-html.git", from: "0.17.0"),
+        .package(url: "https://github.com/1amageek/swift-web.git", from: "0.16.0"),
+        .package(url: "https://github.com/1amageek/swift-html.git", from: "0.18.0"),
     ],
     targets: [
         .target(

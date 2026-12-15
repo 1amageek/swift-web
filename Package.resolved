@@ -1,5 +1,5 @@
 {
-  "originHash" : "09ef71a255564ad40b0eec8b52fd93a79a5af60eeb062458dc8801ea66edc741",
+  "originHash" : "0317a7a86bb108dbac5f63eebf25adca60b87846fcd3cd1069b053c5f5deeb6a",
   "pins" : [
     {
       "identity" : "async-http-client",
@@ -123,8 +123,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/1amageek/swift-html.git",
       "state" : {
-        "revision" : "1d7a8a66ffa20f0bb0337d9eea95d01c5c7189ba",
-        "version" : "0.17.0"
+        "revision" : "c64f76f820baf91737119ebeb2e981bfe98707af",
+        "version" : "0.18.0"
       }
     },
     {
