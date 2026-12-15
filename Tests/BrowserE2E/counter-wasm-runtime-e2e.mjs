@@ -1,3 +1,4 @@
+import { tmpdir } from "node:os";
 import { createRequire } from "node:module";
 import { execFile, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -1184,6 +1185,7 @@ async function runBrowserAssertions(baseURL, appRoot) {
   try {
     const page = await browser.newPage();
     const wasmResponses = [];
+    let initialModules = [];
     attachPageDiagnostics(page, "chromium");
     page.on("response", (response) => {
       const url = new URL(response.url());
@@ -1194,6 +1196,7 @@ async function runBrowserAssertions(baseURL, appRoot) {
           status: response.status(),
           at: new Date().toISOString(),
         };
+        if (response.status() === 200) initialModules?.push(response);
         wasmResponses.push(entry);
         report.wasmResponses.push(entry);
       }
@@ -1205,6 +1208,20 @@ async function runBrowserAssertions(baseURL, appRoot) {
       undefined,
       { timeout: timeoutMs }
     );
+    if (!initialModules.length) throw new Error("No browser modules were measured");
+    const measurement = await mkdtemp(path.join(tmpdir(), "swiftweb-module-"));
+    try {
+      const samples = initialModules;
+      initialModules = null;
+      for (const response of samples) {
+        const file = path.join(measurement, "runtime.wasm");
+        await writeFile(file, await response.body());
+        const result = await execFileAsync("swift", [path.join(swiftWebRoot, "scripts/verify-browser-module.swift"), file], { timeout: 30000 });
+        console.log(result.stdout.trim());
+      }
+    } finally {
+      await rm(measurement, { recursive: true, force: true });
+    }
     await page.evaluate(() => {
       window.__swiftWebE2EMarker = crypto.randomUUID();
     });
