@@ -271,6 +271,26 @@ struct SwiftWebPageDocumentTests {
     }
 
     @Test
+    func serverMarkupDoesNotStartTheBrowserBundle() async throws {
+        try await withRuntime { runtime in
+            runtime.swiftWebClientRuntime = .wasm(.init(
+                manifestPath: "/assets/client.json", runtimeAssetPath: "/assets/client.wasm"
+            ))
+            let response = try await PageDocument(title: "Static") {
+                main { h1 { "Static content" } }
+            }.encodeResponse(for: Request(runtime: runtime))
+            let html = try #require(response.body.string)
+            let descriptor = try clientRuntimeDescriptor(in: html)
+            #expect(html.contains("Static content"))
+            #expect(!html.contains("runtime-host.js"))
+            #expect(!html.contains("application/wasm"))
+            #expect(descriptor.hydrationIndex == .empty)
+            #expect(descriptor.wasm == nil)
+            #expect(descriptor.actorBindings.isEmpty)
+        }
+    }
+
+    @Test
     func wasmPageResponsePrunesServerOnlyDOMFromClientRuntimeDescriptor() async throws {
         try await withRuntime { runtime in
             runtime.swiftWebClientRuntime = .wasm(
@@ -291,6 +311,8 @@ struct SwiftWebPageDocumentTests {
             #expect(rendered.contains("Static heading"))
             #expect(rendered.contains("Static footer"))
             #expect(descriptor.mode == .wasm)
+            #expect(rendered.contains("runtime-host.js"))
+            #expect(rendered.contains("application/wasm"))
             #expect(descriptor.hydrationIndex.components.count == 1)
             #expect(descriptor.hydrationIndex.handlers.count == 1)
             #expect(descriptor.hydrationIndex.nodes.contains { $0.text == "Client 0" })

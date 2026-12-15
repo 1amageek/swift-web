@@ -54,3 +54,13 @@ must not be persisted. Startup and deferred loads (visible, idle, interaction
 and event dispatch) share a terminal document failure on version mismatch.
 Ignore further load triggers in a failed document. Store the reload guard
 separately for each URL until a successful interaction on that URL.
+
+## Server-only documents
+
+An HTML response configured for a browser bundle with no rendered client
+components must issue zero runtime preloads and zero host script requests.
+Skip full graph export on that path. Retain an inert empty navigation descriptor
+so a previously active host can replace the outgoing document index on history
+navigation. Preserve host startup for explicit clients including lifecycle-only
+components. Verify both paths through HTMLDocument.encodeResponse and direct
+loads plus history transitions with the actual browser.

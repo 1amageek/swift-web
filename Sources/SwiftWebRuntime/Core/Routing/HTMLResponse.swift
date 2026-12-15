@@ -46,7 +46,12 @@ extension HTMLDocument {
                 body: .init(string: html)
             )
         case .wasm(let wasmRuntime):
-            let fullHydrationIndex = BrowserHydrationIndexExporter().export(artifact)
+            // Keep an empty descriptor for navigation from a running client.
+            // A direct visit to a server-only document needs no browser runtime.
+            let hasClients = !artifact.hydration.components.isEmpty
+            let fullHydrationIndex: BrowserHydrationIndex = hasClients
+                ? BrowserHydrationIndexExporter().export(artifact)
+                : .empty
             #if hasFeature(Embedded)
             guard !fullHydrationIndex.components.contains(where: { $0.typeName == "EmbeddedType" }) else {
                 throw EmbeddedProfileError.clientComponentIdentityUnavailable
@@ -66,12 +71,12 @@ extension HTMLDocument {
             let descriptor = SwiftWebClientRuntimeDescriptor(
                 mode: .wasm,
                 hydrationIndex: clientHydrationIndex,
-                documentNodeIDUpperBound: fullHydrationIndex.nodes.map { $0.id.rawValue }.max(),
+                documentNodeIDUpperBound: fullHydrationIndex.nodes.lazy.map { $0.id.rawValue }.max(),
                 manifest: manifest,
-                wasm: wasmRuntime,
+                wasm: hasClients ? wasmRuntime : nil,
                 security: request.clientSecurityDescriptor,
-                actorBindings: SwiftWebActorRenderContext.currentScope.records,
-                actorRouteBindings: SwiftWebActorRenderContext.currentScope.routeRecords
+                actorBindings: hasClients ? SwiftWebActorRenderContext.currentScope.records : [],
+                actorRouteBindings: hasClients ? SwiftWebActorRenderContext.currentScope.routeRecords : []
             )
             let annotatedHTML = developmentHooks.annotateClientRuntimeHTML(
                 renderedHTML,
