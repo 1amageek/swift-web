@@ -238,3 +238,10 @@ The change preserves existing per-runtime Mutex state, bundle access gate, actor
 Synchronous dispatch marks its existing update-state owner as dispatching. Invalidation during that already-owned reconciliation does not enqueue a duplicate scheduled flush. On exit, any remaining dirty state is scheduled, including mutations that raced the synchronous render. The flag remains in the same Mutex-protected state on all profiles; no await or external callback occurs under that lock.
 
 The fresh-index guarantee applies to registered components coordinated by one bundle owner, including Calendar’s composed single-bundle client. Independent WASM bundles remain subject to the host’s document synchronization contract and are outside this change’s behavioral evidence.
+
+### Browser wire and DOM failures
+
+Both runtime profiles share the byte wire codec. Data conversion belongs
+only at the Foundation API boundary. The DOM host throws on unresolved
+commands and signals the document host, including during scheduled updates.
+The document host owns failure status and bounded rebootstrap (see SPEC.md).

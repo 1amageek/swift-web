@@ -31,13 +31,17 @@ package enum ClientRuntimeDescriptorEncoding {
     }
 
     private static func runtimeObject(_ runtime: SwiftWebWasmClientRuntime) -> ClientRuntimeDescriptorValue {
-        .object(["runtimeBundleID": .string(runtime.runtimeBundleID.rawValue),
+        var values: [String: ClientRuntimeDescriptorValue] = ["runtimeBundleID": .string(runtime.runtimeBundleID.rawValue),
             "manifestPath": .string(runtime.manifestPath), "runtimeAssetPath": .string(runtime.runtimeAssetPath),
             "additionalBundles": .array(runtime.additionalBundles.map { bundle in .object([
                 "id": .string(bundle.id.rawValue),
                 "componentTypeNames": .array(bundle.componentTypeNames.map(ClientRuntimeDescriptorValue.string)), "assetPath": .string(bundle.assetPath)]) }),
             "hostScriptPath": .string(runtime.hostScriptPath), "javaScriptKitRuntimePath": .string(runtime.javaScriptKitRuntimePath),
-            "importNamespace": .string(runtime.importNamespace), "metricsMode": .string(runtime.metricsMode.rawValue)])
+            "importNamespace": .string(runtime.importNamespace), "metricsMode": .string(runtime.metricsMode.rawValue)]
+        if let digests = runtime.assetDigests {
+            values["assetDigests"] = .object(digests.mapValues(ClientRuntimeDescriptorValue.string))
+        }
+        return .object(values)
     }
 
     private static func manifestObject(_ manifest: ClientBundleManifest) -> ClientRuntimeDescriptorValue {

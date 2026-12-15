@@ -29,6 +29,7 @@ struct EmbeddedClientCompositionTests {
     func portableDescriptorMatchesNativeEncodingIncludingHydrationAndActorIDs() throws {
         let artifact = PortableDescriptorCounter().renderArtifact()
         let runtime = SwiftWebWasmClientRuntime(manifestPath: "/assets/manifest.json", runtimeAssetPath: "/assets/client.wasm",
+            assetDigests: ["/assets/client.wasm": String(repeating: "45", count: 32)],
             additionalBundles: [.init(id: ClientBundleID("extra"), componentTypeName: "Chart", assetPath: "/assets/chart.wasm")])
         let address = ActorAddress(type: ActorTypeID(high: UInt64.max, low: 1), identity: "primary</script>\n")
         let descriptor = SwiftWebClientRuntimeDescriptor(mode: .wasm,

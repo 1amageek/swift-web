@@ -32,7 +32,7 @@ package enum SwiftWebWasmClientManifestBuilder {
             ClientBundleRecord(
                 id: bundle.id,
                 kind: .component,
-                asset: WasmAsset(path: bundle.assetPath),
+                asset: WasmAsset(path: bundle.assetPath, contentHash: runtime.assetDigests?[bundle.assetPath]),
                 symbols: bundle.componentTypeNames.map { ClientSymbolID($0) },
                 components: componentIDsByBundleID[bundle.id] ?? [],
                 loadPolicy: components.first(where: { $0.bundleID == bundle.id })?.loadPolicy ?? .eager
@@ -45,7 +45,7 @@ package enum SwiftWebWasmClientManifestBuilder {
                 ClientBundleRecord(
                     id: bundleID,
                     kind: .runtime,
-                    asset: WasmAsset(path: runtime.runtimeAssetPath),
+                    asset: WasmAsset(path: runtime.runtimeAssetPath, contentHash: runtime.assetDigests?[runtime.runtimeAssetPath]),
                     symbols: [ClientSymbolID("\(bundleID.rawValue).runtime")],
                     components: componentIDsByBundleID[bundleID] ?? [],
                     loadPolicy: .eager

@@ -29,6 +29,8 @@ public struct SwiftWebWasmClientRuntime: Sendable, Equatable {
     public let runtimeBundleID: ClientBundleID
     public let manifestPath: String
     public let runtimeAssetPath: String
+    /// SHA-256 of decoded module bytes, keyed by physical asset path.
+    public let assetDigests: [String: String]?
     public let additionalBundles: [SwiftWebWasmClientBundle]
     public let hostScriptPath: String
     public let javaScriptKitRuntimePath: String
@@ -39,6 +41,7 @@ public struct SwiftWebWasmClientRuntime: Sendable, Equatable {
         runtimeBundleID: ClientBundleID = ClientBundleID("runtime"),
         manifestPath: String,
         runtimeAssetPath: String,
+        assetDigests: [String: String]? = nil,
         additionalBundles: [SwiftWebWasmClientBundle] = [],
         hostScriptPath: String = SwiftWebWasmRuntimeRoutes.versionedHostScriptPath,
         javaScriptKitRuntimePath: String = SwiftWebWasmRuntimeRoutes.versionedJavaScriptKitRuntimePath,
@@ -48,6 +51,7 @@ public struct SwiftWebWasmClientRuntime: Sendable, Equatable {
         self.runtimeBundleID = runtimeBundleID
         self.manifestPath = manifestPath
         self.runtimeAssetPath = runtimeAssetPath
+        self.assetDigests = assetDigests
         self.additionalBundles = additionalBundles
         self.hostScriptPath = hostScriptPath
         self.javaScriptKitRuntimePath = javaScriptKitRuntimePath

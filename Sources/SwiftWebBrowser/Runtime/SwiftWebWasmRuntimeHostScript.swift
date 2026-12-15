@@ -104,6 +104,9 @@ package enum SwiftWebWasmRuntimeHostScript {
         this.hydrationIndex = descriptor.hydrationIndex || null;
         this.documentHydrationIndex = descriptor.hydrationIndex || null;
         this.manifest = null;
+        this.failed = false;
+        this.recoveryKey = "swiftweb:recovery";
+        this.validators = new Map();
         this.instances = new Map();
         this.loading = new Map();
         this.loadedBundleIDs = new Set();
@@ -131,6 +134,8 @@ package enum SwiftWebWasmRuntimeHostScript {
       }
 
       async start() {
+        this.validators = this.documentValidators(document);
+        window.__swiftWebDOMFailure = (message) => this.failDocument(new Error(message));
         const runtimeStartedAt = this.now();
         this.recordMetric("runtime.start");
         this.publishStatus(false, "starting");
@@ -585,6 +590,11 @@ package enum SwiftWebWasmRuntimeHostScript {
 
       async loadBundle(bundleID) {
         const rawBundleID = rawValue(bundleID);
+        const asset = this.bundle(rawBundleID)?.asset;
+        if (asset && this.manifest.bundles.some(other =>
+          other.asset?.path === asset.path && other.asset.contentHash !== asset.contentHash)) {
+          throw new Error("SwiftWeb shared asset has conflicting hashes");
+        }
         if (this.loadedBundleIDs.has(rawBundleID)) {
           this.recordMetric("bundle.cacheHit", { bundleID: rawBundleID });
           return this.instances.get(rawBundleID);
@@ -706,9 +716,93 @@ package enum SwiftWebWasmRuntimeHostScript {
         }
       }
 
+      documentValidators(root) {
+        const result = new Map();
+        for (const element of root.querySelectorAll("[data-swiftweb-wasm-path][data-swiftweb-wasm-etag]")) {
+          const url = new URL(element.dataset.swiftwebWasmPath, location.href);
+          const tag = decodeURIComponent(element.dataset.swiftwebWasmEtag);
+          if (url.origin !== location.origin || !/^"[^"]+"$/.test(tag) ||
+              (result.has(url.href) && result.get(url.href) !== tag)) {
+            throw new Error("Invalid SwiftWeb document validator");
+          }
+          result.set(url.href, tag);
+        }
+        return result;
+      }
+
+      failDocument(error) {
+        if (this.failed) return;
+        this.failed = true;
+        this.coalescedInputEvents.clear();
+        this.publishStatus(false, "failed");
+        this.recordFailure(error);
+        console.error("SwiftWeb document requires rebootstrap", error);
+        try {
+          if (sessionStorage.getItem(this.recoveryKey) === location.href) return;
+          sessionStorage.setItem(this.recoveryKey, location.href);
+        } catch {
+          return;
+        }
+        window.location.reload();
+      }
+
+      async fetchBundle(asset) {
+        const url = new URL(asset.path, location.href);
+        const tag = this.validators.get(url.href);
+        const digest = asset.contentHash?.toLowerCase();
+        if (!tag && !digest) return fetch(asset.path, { credentials: "same-origin" });
+        if (digest && !/^[0-9a-f]{64}$/.test(digest)) throw new Error("Invalid SwiftWeb SHA-256");
+        const matches = response => response?.status === 200 &&
+          (!tag || response.headers.get("etag") === tag) &&
+          response.headers.get("content-type")?.split(";")[0].trim() === "application/wasm";
+        const reusable = response => matches(response) &&
+          !/no-store|private/i.test(response.headers.get("cache-control") || "");
+        let cache;
+        try {
+          if (url.origin === location.origin) {
+            cache = await window.caches.open("swiftweb-public-wasm");
+            const stored = await cache.match(url.href);
+            if (reusable(stored)) {
+              if (!digest) return stored;
+              const hash = await crypto.subtle.digest("SHA-256", await stored.clone().arrayBuffer());
+              if (Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2,"0")).join("") === digest) {
+                return stored;
+              }
+            }
+          }
+        } catch {
+          // Storage is optional. A network response must pass the same checks.
+          cache = undefined;
+        }
+        const options = { credentials: "same-origin", cache: "no-cache" };
+        if (digest) {
+          const bytes = digest.match(/../g).map(pair => parseInt(pair, 16));
+          options.integrity = "sha256-" + btoa(String.fromCharCode(...bytes));
+        }
+        let response;
+        try {
+          response = await fetch(asset.path, options);
+        } catch (error) {
+          // Fetch rejects integrity failures without exposing a Response.
+          if (digest) error.swiftWebRequiresFullReload = true;
+          throw error;
+        }
+        if (!response.ok) return response;
+        if (!matches(response)) {
+          void response.body?.cancel().catch(() => {});
+          const error = new Error("SwiftWeb bundle does not match the current document");
+          error.swiftWebRequiresFullReload = true;
+          throw error;
+        }
+        if (cache && reusable(response)) {
+          void cache.put(url.href, response.clone()).catch(() => {});
+        }
+        return response;
+      }
+
       async instantiateBundleDetailed(bundle, imports, bundleMetrics) {
         const fetchStartedAt = this.now();
-        const response = await fetch(bundle.asset.path, { credentials: "same-origin" });
+        const response = await this.fetchBundle(bundle.asset);
         bundleMetrics.fetchStatus = response.status;
         if (!response.ok) {
           throw this.wasmBundleRequestError(response, bundle.asset.path);
@@ -729,7 +823,7 @@ package enum SwiftWebWasmRuntimeHostScript {
 
       async instantiateBundleStreaming(bundle, imports, bundleMetrics) {
         const instantiateStartedAt = this.now();
-        const response = await fetch(bundle.asset.path, { credentials: "same-origin" });
+        const response = await this.fetchBundle(bundle.asset);
         bundleMetrics.fetchStatus = response.status;
         const contentLength = Number(response.headers.get("content-length") || 0);
         if (Number.isFinite(contentLength) && contentLength > 0) {
@@ -798,7 +892,12 @@ package enum SwiftWebWasmRuntimeHostScript {
         }, instance);
         applyAtomicStyleRules(response && response.atomicStyleRules);
         if (response && response.commandBatch && response.appliesDOMCommandsInRuntime !== true) {
-          applyCommandBatch(response.commandBatch, this);
+          try {
+            applyCommandBatch(response.commandBatch, this, { strict: true });
+          } catch (error) {
+            this.failDocument(error);
+            throw error;
+          }
         }
         if (response && response.hydrationIndex) {
           this.hydrationIndex = response.hydrationIndex;
@@ -1527,6 +1626,17 @@ package enum SwiftWebWasmRuntimeHostScript {
 
       mergeServerDocument(html, options = {}) {
         const nextDocument = new DOMParser().parseFromString(html, "text/html");
+        const validators = this.documentValidators(nextDocument);
+        const nextDescriptor = nextDocument.getElementById("client-runtime")?.textContent;
+        const manifest = nextDescriptor && JSON.parse(nextDescriptor).manifest;
+        if (validators.size !== this.validators.size ||
+            Array.from(validators).some(([path, tag]) => this.validators.get(path) !== tag) ||
+            manifest?.bundles?.some(bundle => {
+              const old = this.bundle(rawValue(bundle.id))?.asset;
+              return old && (old.path !== bundle.asset.path || old.contentHash !== bundle.asset.contentHash);
+            })) {
+          throw new Error("SwiftWeb document requires different browser assets");
+        }
         if (options.updateTitle && nextDocument.title) {
           document.title = nextDocument.title;
         }
@@ -1669,6 +1779,7 @@ package enum SwiftWebWasmRuntimeHostScript {
       }
 
       publishStatus(ready, phase = ready ? "ready" : "loading", loadingBundleIDs = []) {
+        if (this.failed && phase !== "failed") return;
         document.documentElement.setAttribute("data-wasm-ready", ready ? "true" : "false");
         document.documentElement.setAttribute("data-wasm-phase", phase);
         document.documentElement.setAttribute("data-wasm-loaded", Array.from(this.loadedBundleIDs).join(","));
@@ -1688,6 +1799,7 @@ package enum SwiftWebWasmRuntimeHostScript {
       }
 
       async dispatchEvent(payload) {
+        if (this.failed) throw new Error("SwiftWeb document requires rebootstrap");
         const startedAt = this.now();
         const componentID = payload.swiftWebComponentID || this.componentIDForHandler(payload.handlerID.rawValue);
         let targetInstance = this.primaryInstance;
@@ -1702,12 +1814,22 @@ package enum SwiftWebWasmRuntimeHostScript {
         const response = this.callRuntime("swiftweb_dispatch_event", runtimePayload, targetInstance);
         applyAtomicStyleRules(response && response.atomicStyleRules);
         if (response && response.commandBatch && response.appliesDOMCommandsInRuntime !== true) {
-          applyCommandBatch(response.commandBatch, this);
+          try {
+            applyCommandBatch(response.commandBatch, this, { strict: true });
+          } catch (error) {
+            this.failDocument(error);
+            throw error;
+          }
         }
         if (response && response.hydrationIndex) {
           this.hydrationIndex = response.hydrationIndex;
         }
         const durationMs = this.durationSince(startedAt);
+        if (!this.failed) {
+          try {
+            if (sessionStorage.getItem(this.recoveryKey) === location.href) sessionStorage.removeItem(this.recoveryKey);
+          } catch { /* Storage is optional. */ }
+        }
         const dispatchMetrics = {
           handlerID: payload.handlerID.rawValue,
           componentID,
@@ -1913,7 +2035,7 @@ package enum SwiftWebWasmRuntimeHostScript {
           };
           this.manifest.bundles = [...(this.manifest.bundles || []), bundle];
         } else {
-          bundle.asset = { ...(bundle.asset || {}), path: assetPath };
+          bundle.asset = { path: assetPath };
         }
         const previousInstance = this.instances.get(bundleID) || null;
         const stateSnapshot = previousInstance ? this.snapshotState(previousInstance) : null;
@@ -3563,6 +3685,7 @@ package enum SwiftWebWasmRuntimeHostScript {
         const runtime = new SwiftWebWasmRuntime(descriptor);
         window.__swiftWebWasmRuntime = runtime;
         runtime.start().catch((error) => {
+          if (error?.swiftWebRequiresFullReload) return runtime.failDocument(error);
           const status = {
             ready: false,
             phase: "failed",

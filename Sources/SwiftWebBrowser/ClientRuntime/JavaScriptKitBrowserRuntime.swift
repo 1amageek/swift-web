@@ -25,16 +25,16 @@ public struct JavaScriptKitBrowserDOMHost: BrowserDOMHost, ClientRuntimeAtomicSt
     public func apply(
         _ batch: BrowserDOMCommandBatch,
         currentIndex: BrowserHydrationIndex
-    ) {
-        JavaScriptKitBrowserRuntime.apply(batch, hydrationIndex: currentIndex)
+    ) throws {
+        try JavaScriptKitBrowserRuntime.apply(batch, hydrationIndex: currentIndex)
     }
 
     public func apply(
         _ batch: BrowserDOMCommandBatch,
         currentIndex: BrowserHydrationIndex,
         animation: TransactionAnimation?
-    ) {
-        JavaScriptKitBrowserRuntime.apply(batch, hydrationIndex: currentIndex, animation: animation)
+    ) throws {
+        try JavaScriptKitBrowserRuntime.apply(batch, hydrationIndex: currentIndex, animation: animation)
     }
 
     func applyAtomicStyleRules(_ rules: [ClientRuntimeAtomicStyleRule]) {
@@ -82,9 +82,9 @@ public enum JavaScriptKitBrowserRuntime {
     public static func apply(
         _ batch: BrowserDOMCommandBatch,
         hydrationIndex: BrowserHydrationIndex
-    ) {
+    ) throws {
         for command in orderedCommandsForDOMApplication(batch.commands) {
-            apply(command, hydrationIndex: hydrationIndex)
+            try apply(command, hydrationIndex: hydrationIndex)
         }
     }
 
@@ -150,7 +150,7 @@ public enum JavaScriptKitBrowserRuntime {
         _ batch: BrowserDOMCommandBatch,
         hydrationIndex: BrowserHydrationIndex,
         animation: TransactionAnimation?
-    ) {
+    ) throws {
         applyAtomicStyleRules((StyleRegistry.current?.rules() ?? []).map {
             ClientRuntimeAtomicStyleRule(className: $0.className, body: $0.body)
         })
@@ -188,37 +188,37 @@ public enum JavaScriptKitBrowserRuntime {
             preconditionFailure("The DOM update host must return scoped cleanup")
         }
         defer { _ = finish() }
-        apply(batch, hydrationIndex: hydrationIndex)
+        try apply(batch, hydrationIndex: hydrationIndex)
         _ = synchronize()
     }
 
     private static func apply(
         _ command: BrowserDOMCommand,
         hydrationIndex: BrowserHydrationIndex
-    ) {
+    ) throws {
         switch command {
         case .replaceNode(let node, let replacement):
-            replaceNode(node, replacement: replacement, hydrationIndex: hydrationIndex)
+            try replaceNode(node, replacement: replacement, hydrationIndex: hydrationIndex)
         case .replaceSubtree(let node, let html):
-            replaceSubtree(node, html: html, hydrationIndex: hydrationIndex)
+            try replaceSubtree(node, html: html, hydrationIndex: hydrationIndex)
         case .updateText(let node, let value):
-            updateText(node, value: value, hydrationIndex: hydrationIndex)
+            try updateText(node, value: value, hydrationIndex: hydrationIndex)
         case .updateComment(let node, let value):
-            updateText(node, value: value, hydrationIndex: hydrationIndex)
+            try updateText(node, value: value, hydrationIndex: hydrationIndex)
         case .updateAttributes(let node, let attributes):
-            updateAttributes(node, attributes: attributes, hydrationIndex: hydrationIndex)
+            try updateAttributes(node, attributes: attributes, hydrationIndex: hydrationIndex)
         case .setProperty(let node, let name, let value):
-            setProperty(node, name: name, value: value, hydrationIndex: hydrationIndex)
+            try setProperty(node, name: name, value: value, hydrationIndex: hydrationIndex)
         case .insertNode(let parent, let index, let node):
-            insertNode(parent: parent, index: index, node: node, hydrationIndex: hydrationIndex)
+            try insertNode(parent: parent, index: index, node: node, hydrationIndex: hydrationIndex)
         case .insertHTML(let parent, let index, let html):
-            insertHTML(parent: parent, index: index, html: html, hydrationIndex: hydrationIndex)
+            try insertHTML(parent: parent, index: index, html: html, hydrationIndex: hydrationIndex)
         case .remove(let parent, let index, let node):
-            removeNode(parent: parent, index: index, node: node, hydrationIndex: hydrationIndex)
+            try removeNode(parent: parent, index: index, node: node, hydrationIndex: hydrationIndex)
         case .move(let parent, let from, let to, _):
-            moveNode(parent: parent, from: from, to: to, hydrationIndex: hydrationIndex)
+            try moveNode(parent: parent, from: from, to: to, hydrationIndex: hydrationIndex)
         case .moveKeyed(let parent, let key, let to):
-            moveKeyedNode(parent: parent, key: key, to: to, hydrationIndex: hydrationIndex)
+            try moveKeyedNode(parent: parent, key: key, to: to, hydrationIndex: hydrationIndex)
         }
     }
 
@@ -230,11 +230,11 @@ public enum JavaScriptKitBrowserRuntime {
         _ nodeID: HTMLNodeID,
         replacement replacementID: HTMLNodeID,
         hydrationIndex: BrowserHydrationIndex
-    ) {
+    ) throws {
         guard let node = resolveDOMNode(nodeID, hydrationIndex: hydrationIndex),
               let replacement = resolveDOMNode(replacementID, hydrationIndex: hydrationIndex)
         else {
-            return
+            throw missingTarget(nodeID, operation: "replaceNode")
         }
         _ = node.replaceWith(replacement.cloneNode(true))
     }
@@ -243,17 +243,16 @@ public enum JavaScriptKitBrowserRuntime {
         _ nodeID: HTMLNodeID,
         html: String,
         hydrationIndex: BrowserHydrationIndex
-    ) {
+    ) throws {
         if let record = hydrationIndex.node(nodeID) {
             switch record.role {
             case .component, .serverSlot, .fragment, .document:
                 if replaceRenderedRange(record, html: html, hydrationIndex: hydrationIndex) {
                     return
                 }
-                reportUnresolvedTarget(nodeID, operation: "replaceSubtree")
-                return
+                throw missingTarget(nodeID, operation: "replaceSubtree")
             case .rawHTML:
-                replaceRawHTMLContents(record, html: html, hydrationIndex: hydrationIndex)
+                try replaceRawHTMLContents(record, html: html, hydrationIndex: hydrationIndex)
                 return
             default:
                 break
@@ -265,8 +264,7 @@ public enum JavaScriptKitBrowserRuntime {
         // addressable element, replacing the parent's contents is the unambiguous,
         // context-correct patch (e.g. a <style> whose CSS changes after an environment update).
         guard let node = resolveDOMNode(nodeID, hydrationIndex: hydrationIndex) else {
-            reportUnresolvedTarget(nodeID, operation: "replaceSubtree")
-            return
+            throw missingTarget(nodeID, operation: "replaceSubtree")
         }
         let nodes = parseHTMLNodes(html)
         if nodes.isEmpty {
@@ -403,7 +401,7 @@ public enum JavaScriptKitBrowserRuntime {
         _ record: BrowserHydrationNodeRecord,
         html: String,
         hydrationIndex: BrowserHydrationIndex
-    ) {
+    ) throws {
         guard let parentID = record.parentID,
               let parentRecord = hydrationIndex.node(parentID),
               parentRecord.childIDs == [record.id],
@@ -412,8 +410,7 @@ public enum JavaScriptKitBrowserRuntime {
             // A rawHTML node that shares its parent with siblings, or whose parent
             // is not an addressable element, cannot be patched in place. Surface it
             // instead of silently dropping the update.
-            reportUnresolvedRawHTML(record)
-            return
+            throw missingTarget(record.id, operation: "replaceRawHTMLContents")
         }
         // Parse the replacement in the parent's content context so raw-text parents
         // (<style>/<script>) keep their CSS/JS verbatim while normal parents parse
@@ -429,10 +426,9 @@ public enum JavaScriptKitBrowserRuntime {
         _ nodeID: HTMLNodeID,
         value: String,
         hydrationIndex: BrowserHydrationIndex
-    ) {
+    ) throws {
         guard let node = resolveDOMNode(nodeID, hydrationIndex: hydrationIndex) else {
-            reportUnresolvedTarget(nodeID, operation: "updateText")
-            return
+            throw missingTarget(nodeID, operation: "updateText")
         }
         node.textContent = JSValue.string(value)
     }
@@ -441,12 +437,11 @@ public enum JavaScriptKitBrowserRuntime {
         _ nodeID: HTMLNodeID,
         attributes: [HTMLAttributeRecord],
         hydrationIndex: BrowserHydrationIndex
-    ) {
+    ) throws {
         guard let node = resolveDOMNode(nodeID, hydrationIndex: hydrationIndex),
               let object = node.object
         else {
-            reportUnresolvedTarget(nodeID, operation: "updateAttributes")
-            return
+            throw missingTarget(nodeID, operation: "updateAttributes")
         }
         let nodeValue = JSValue.object(object)
 
@@ -514,12 +509,11 @@ public enum JavaScriptKitBrowserRuntime {
         name: String,
         value: String?,
         hydrationIndex: BrowserHydrationIndex
-    ) {
+    ) throws {
         guard let node = resolveDOMNode(nodeID, hydrationIndex: hydrationIndex),
               let object = node.object
         else {
-            reportUnresolvedTarget(nodeID, operation: "setProperty")
-            return
+            throw missingTarget(nodeID, operation: "setProperty")
         }
         applyProperty(to: object, name: name, value: value)
     }
@@ -551,12 +545,11 @@ public enum JavaScriptKitBrowserRuntime {
         index: Int,
         node nodeID: HTMLNodeID,
         hydrationIndex: BrowserHydrationIndex
-    ) {
+    ) throws {
         guard let context = mutationContext(parent: parentID, index: index, hydrationIndex: hydrationIndex),
               let node = resolveDOMNode(nodeID, hydrationIndex: hydrationIndex)
         else {
-            reportUnresolvedTarget(nodeID, operation: "insertNode")
-            return
+            throw missingTarget(nodeID, operation: "insertNode")
         }
         _ = context.parent.insertBefore(node, context.reference ?? .null)
     }
@@ -566,10 +559,9 @@ public enum JavaScriptKitBrowserRuntime {
         index: Int,
         html: String,
         hydrationIndex: BrowserHydrationIndex
-    ) {
+    ) throws {
         guard let context = mutationContext(parent: parentID, index: index, hydrationIndex: hydrationIndex) else {
-            reportUnresolvedTarget(parentID, operation: "insertHTML")
-            return
+            throw missingTarget(parentID, operation: "insertHTML")
         }
         // An unpositioned Range parses in the document (body) context, which
         // drops table tags: an inserted `<td>` subtree would lose its wrapper.
@@ -584,7 +576,7 @@ public enum JavaScriptKitBrowserRuntime {
         index: Int,
         node nodeID: HTMLNodeID,
         hydrationIndex: BrowserHydrationIndex
-    ) {
+    ) throws {
         // A node carrying an exit transition animates out first, then detaches.
         // This MUST run before the rendered-range fast path below, which would
         // otherwise delete the node instantly and skip the animation. Only element
@@ -607,14 +599,13 @@ public enum JavaScriptKitBrowserRuntime {
         }
         if let record = hydrationIndex.node(nodeID) {
             if !removeRenderedNode(record, hydrationIndex: hydrationIndex) {
-                reportUnresolvedTarget(nodeID, operation: "removeNode")
+                throw missingTarget(nodeID, operation: "removeNode")
             }
             return
         }
         guard let node = resolveDOMNode(nodeID, hydrationIndex: hydrationIndex),
               let parent = resolvedNode(node.parentNode) else {
-            reportUnresolvedTarget(nodeID, operation: "removeNode")
-            return
+            throw missingTarget(nodeID, operation: "removeNode")
         }
         _ = parent.removeChild(node)
     }
@@ -637,7 +628,7 @@ public enum JavaScriptKitBrowserRuntime {
         from sourceIndex: Int,
         to destinationIndex: Int,
         hydrationIndex: BrowserHydrationIndex
-    ) {
+    ) throws {
         if let parentRecord = hydrationIndex.node(parentID),
            parentRecord.childIDs.indices.contains(sourceIndex),
            let childRecord = hydrationIndex.node(parentRecord.childIDs[sourceIndex]),
@@ -652,8 +643,7 @@ public enum JavaScriptKitBrowserRuntime {
         guard let context = mutationContext(parent: parentID, index: sourceIndex, hydrationIndex: hydrationIndex),
               let node = childNode(parent: context.parent, index: sourceIndex)
         else {
-            reportUnresolvedTarget(parentID, operation: "moveNode")
-            return
+            throw missingTarget(parentID, operation: "moveNode")
         }
         let destination = mutationContext(parent: parentID, index: destinationIndex, hydrationIndex: hydrationIndex)
         _ = context.parent.insertBefore(node, destination?.reference ?? .null)
@@ -664,7 +654,7 @@ public enum JavaScriptKitBrowserRuntime {
         key: Key,
         to destinationIndex: Int,
         hydrationIndex: BrowserHydrationIndex
-    ) {
+    ) throws {
         let identity = domKeyIdentity(for: key)
         if let parentRecord = hydrationIndex.node(parentID),
            let childRecord = parentRecord.childIDs
@@ -684,13 +674,11 @@ public enum JavaScriptKitBrowserRuntime {
             return
         }
         guard let context = mutationContext(parent: parentID, index: destinationIndex, hydrationIndex: hydrationIndex) else {
-            reportUnresolvedTarget(parentID, operation: "moveKeyedNode")
-            return
+            throw missingTarget(parentID, operation: "moveKeyedNode")
         }
         let node = document.querySelector("[\(HTMLRuntimeMarkers.keyAttribute)=\"\(cssEscape(identity))\"]")
         if node.isNull || node.isUndefined {
-            reportUnresolvedTarget(parentID, operation: "moveKeyedNode(key)")
-            return
+            throw missingTarget(parentID, operation: "moveKeyedNode(key)")
         }
         _ = context.parent.insertBefore(node, context.reference ?? .null)
     }
@@ -929,17 +917,17 @@ public enum JavaScriptKitBrowserRuntime {
         }
     }
 
-    private static func reportUnresolvedTarget(_ nodeID: HTMLNodeID, operation: String) {
-        _ = JSObject.global.console.error(
-            "[SwiftWebUI] \(operation): could not resolve DOM node \(nodeID.rawValue); patch dropped."
-        )
+    private struct MissingTarget: Error, CustomStringConvertible {
+        let description: String
     }
 
-    private static func reportUnresolvedRawHTML(_ record: BrowserHydrationNodeRecord) {
-        _ = JSObject.global.console.error(
-            "[SwiftWebUI] replaceSubtree: rawHTML node \(record.id.rawValue) is not addressable "
-                + "(it must be the sole child of an addressable element); patch dropped."
-        )
+    private static func missingTarget(_ nodeID: HTMLNodeID, operation: String) -> MissingTarget {
+        let failure = MissingTarget(description: "\(operation): unresolved DOM node \(nodeID.rawValue)")
+        // Scheduled mutations have no synchronous host call to reject.
+        if let fail = JSObject.global.__swiftWebDOMFailure.function {
+            _ = fail(failure.description)
+        }
+        return failure
     }
 
     private static func cssEscape(_ value: String) -> String {

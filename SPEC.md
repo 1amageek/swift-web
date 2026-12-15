@@ -29,3 +29,20 @@ The Calendar composition uses one standard browser bundle with Embedded SSR. Thi
 - Invalidation preserves scroll on its owning document. A response from an invalidation interrupted by a document replacement cannot update the new document.
 
 The [browser navigation contract](docs/ClientNavigationDesign.md#browser-behavior) defines ownership and fallback behavior. [Browser E2E](Tests/BrowserE2E/README.md#client-navigation-scroll) exercises the runtime with real history entries.
+
+### Browser bundle validity and recovery
+
+A manifest may identify decoded bytes with a SHA-256 digest (64 hex
+digits). An SSR host can bind a single same-origin asset path to its
+strong response ETag using data-swiftweb-wasm-path and
+data-swiftweb-wasm-etag on the same element. Check declared validators
+before execution. Missing declarations preserve unversioned operation.
+Native representation validators track bytes, including compressed variants.
+Only matching public artifacts may be reused. Hot updates retain their
+own versioned URL contract.
+
+When a required DOM target cannot be resolved, abort the batch, mark the
+document failed and require fresh bootstrap. Allow at most one automatic
+reload per tab and URL until a successful interaction. Do not replay
+events. Storage denial must leave an explicit failure without a reload loop.
+Check the built browser artifact for ICU and compressed size regressions.

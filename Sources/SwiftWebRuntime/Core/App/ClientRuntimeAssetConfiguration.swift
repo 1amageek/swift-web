@@ -18,6 +18,7 @@ public struct ClientRuntimeAssetConfiguration: Sendable {
         manifestPath: String = "/assets/swift-web-client.json",
         assetPath: String,
         fileURL: URL,
+        assetDigests: [String: String]? = nil,
         additionalBundles: [ClientRuntimeBundleArtifact] = [],
         metricsMode: SwiftWebWasmMetricsMode = .summary
     ) {
@@ -32,6 +33,7 @@ public struct ClientRuntimeAssetConfiguration: Sendable {
             runtimeBundleID: ClientBundleID(id),
             manifestPath: manifestPath,
             runtimeAssetPath: assetPath,
+            assetDigests: assetDigests,
             additionalBundles: additionalRuntimeBundles,
             metricsMode: metricsMode
         )
@@ -50,6 +52,7 @@ public struct ClientRuntimeAssetConfiguration: Sendable {
         manifestPath: String = "/assets/swift-web-client.json",
         assetPath: String,
         artifact: SwiftPMWasmArtifactLocation,
+        assetDigests: [String: String]? = nil,
         additionalBundles: [ClientRuntimeBundleArtifact] = [],
         metricsMode: SwiftWebWasmMetricsMode = .summary
     ) {
@@ -64,6 +67,7 @@ public struct ClientRuntimeAssetConfiguration: Sendable {
             runtimeBundleID: ClientBundleID(id),
             manifestPath: manifestPath,
             runtimeAssetPath: assetPath,
+            assetDigests: assetDigests,
             additionalBundles: additionalRuntimeBundles,
             metricsMode: metricsMode
         )

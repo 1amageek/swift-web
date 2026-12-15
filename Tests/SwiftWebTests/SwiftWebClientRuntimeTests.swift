@@ -130,9 +130,11 @@ struct SwiftWebClientRuntimeTests {
         let component = try #require(artifact.hydration.components.first)
         let unqualifiedTypeName = component.typeName.split(separator: ".").last.map(String.init) ?? component.typeName
         let bundleID = ClientBundleID("runtime-stateful")
+        let digest = String(repeating: "ab", count: 32)
         let runtime = SwiftWebWasmClientRuntime(
             manifestPath: "/assets/swift-web-client.json",
             runtimeAssetPath: "/assets/swift-web-runtime.wasm",
+            assetDigests: ["/assets/runtime-stateful.wasm": digest],
             additionalBundles: [
                 SwiftWebWasmClientBundle(
                     id: bundleID,
@@ -153,6 +155,7 @@ struct SwiftWebClientRuntimeTests {
         #expect(asset.stateSchemaHash == component.stateSchemaHash)
         #expect(asset.environmentSchemaHash == component.environmentSnapshot.schemaHash)
         #expect(bundle.kind == .component)
+        #expect(bundle.asset?.contentHash == digest)
         #expect(try #require(bundle.asset).path == "/assets/runtime-stateful.wasm")
     }
 

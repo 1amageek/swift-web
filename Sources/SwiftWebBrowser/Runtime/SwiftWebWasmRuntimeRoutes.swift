@@ -3,6 +3,14 @@ import FoundationEssentials
 #elseif canImport(Foundation)
 import Foundation
 #endif
+#if !hasFeature(Embedded)
+import Synchronization
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
+#endif
 import HTTPTypes
 import SwiftWebHost
 import SwiftHTML
@@ -28,8 +36,12 @@ public enum SwiftWebWasmRuntimeRoutes {
     /// token is reproducible between the server build and every request rather
     /// than changing per launch.
     static func contentHash(of string: String) -> String {
+        contentHash(bytes: string.utf8)
+    }
+
+    private static func contentHash(bytes: some Sequence<UInt8>) -> String {
         var hash: UInt64 = 0xcbf2_9ce4_8422_2325
-        for byte in string.utf8 {
+        for byte in bytes {
             hash ^= UInt64(byte)
             hash = hash &* 0x0000_0100_0000_01b3
         }
@@ -108,6 +120,7 @@ public enum SwiftWebWasmRuntimeRoutes {
         path: String,
         fileURL: @escaping @Sendable () throws -> URL
     ) -> Route {
+        let validators = AssetValidators()
         return routes.on(.get, webPathComponents(for: path)) { req async throws -> Response in
             let resolvedFileURL = try fileURL()
             guard FileManager.default.fileExists(atPath: resolvedFileURL.path) else {
@@ -117,19 +130,67 @@ public enum SwiftWebWasmRuntimeRoutes {
                 fileURL: resolvedFileURL,
                 acceptEncoding: req.headers[HTTPField.Name("Accept-Encoding")!] ?? ""
             )
-            let etag = try fileETag(for: asset.fileURL, contentEncoding: asset.contentEncoding)
-            let headers = wasmAssetHeaders(etag: etag, contentEncoding: asset.contentEncoding)
-            if matchesETag(req.headers[.ifNoneMatch], etag: etag) {
+            return try validators.response(
+                fileURL: asset.fileURL, encoding: asset.contentEncoding,
+                condition: req.headers[.ifNoneMatch]
+            )
+        }
+    }
+
+    /// One entry per negotiated encoding. Metadata can avoid reading a body
+    /// for a conditional hit, but never supplies the representation validator.
+    final class AssetValidators: Sendable {
+        private struct Revision: Equatable, Sendable {
+            let device: UInt64
+            let inode: UInt64
+            let seconds: Int
+            let nanoseconds: Int
+            let size: Int64
+        }
+
+        private let entries = Mutex<[String: (Revision, String)]>([:])
+
+        private func revision(of url: URL) -> Revision? {
+            #if canImport(Darwin) || canImport(Glibc)
+            var info = stat()
+            guard lstat(url.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { return nil }
+            #if canImport(Darwin)
+            let changed = info.st_ctimespec
+            #else
+            let changed = info.st_ctim
+            #endif
+            return Revision(device: UInt64(truncatingIfNeeded: info.st_dev), inode: UInt64(info.st_ino),
+                            seconds: Int(changed.tv_sec), nanoseconds: Int(changed.tv_nsec), size: Int64(info.st_size))
+            #else
+            return nil
+            #endif
+        }
+
+        func response(fileURL: URL, encoding: String?, condition: String?) throws -> Response {
+            let key = encoding ?? "identity"
+            let before = revision(of: fileURL)
+            let cached = entries.withLock { $0[key] }
+            if let before, let (revision, tag) = cached, before == revision,
+               matchesETag(condition, etag: tag) {
+                return Response(status: .notModified,
+                                headers: wasmAssetHeaders(etag: tag, contentEncoding: encoding), body: .empty)
+            }
+            let data = try Data(contentsOf: fileURL)
+            let stable = before != nil && before == revision(of: fileURL)
+            let tag: String
+            if stable, let (revision, existing) = cached, revision == before {
+                tag = existing
+            } else {
+                tag = quotedETag("swiftweb-wasm-\(key)-\(contentHash(bytes: data))")
+                if stable, let before {
+                    entries.withLock { $0[key] = (before, tag) }
+                }
+            }
+            let headers = wasmAssetHeaders(etag: tag, contentEncoding: encoding)
+            if matchesETag(condition, etag: tag) {
                 return Response(status: .notModified, headers: headers, body: .empty)
             }
-            let data = try Data(
-                contentsOf: asset.fileURL,
-                options: [.mappedIfSafe]
-            )
-            return Response(
-                headers: headers,
-                body: .init(data: data)
-            )
+            return Response(headers: headers, body: .init(data: data))
         }
     }
 
@@ -187,25 +248,6 @@ public enum SwiftWebWasmRuntimeRoutes {
             headers[HTTPField.Name("Content-Encoding")!] = contentEncoding
         }
         return headers
-    }
-
-    private static func fileETag(
-        for fileURL: URL,
-        contentEncoding: String?
-    ) throws -> String {
-        let attributes = try FileManager.default.attributesOfItem(atPath: fileURL.path)
-        let modified = attributes[.modificationDate] as? Date
-        let sizeValue: UInt64 =
-            if let size = attributes[.size] as? UInt64 {
-                size
-            } else if let size = attributes[.size] as? Int {
-                UInt64(size)
-            } else {
-                0
-            }
-        let modifiedNanoseconds = UInt64((modified?.timeIntervalSince1970 ?? 0) * 1_000_000_000)
-        let encoding = contentEncoding ?? "identity"
-        return quotedETag("swiftweb-wasm-\(encoding)-\(sizeValue)-\(modifiedNanoseconds)")
     }
 
     private static func quotedETag(_ value: String) -> String {
