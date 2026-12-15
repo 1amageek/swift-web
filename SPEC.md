@@ -46,3 +46,11 @@ document failed and require fresh bootstrap. Allow at most one automatic
 reload per tab and URL until a successful interaction. Do not replay
 events. Storage denial must leave an explicit failure without a reload loop.
 Check the built browser artifact for ICU and compressed size regressions.
+
+Only publish a reusable WASM response after successful compilation and
+instantiation. A cached module rejected by WebAssembly must be evicted and
+retried from the network once, bypassing HTTP caches. A bad network module
+must not be persisted. Startup and deferred loads (visible, idle, interaction
+and event dispatch) share a terminal document failure on version mismatch.
+Ignore further load triggers in a failed document. Store the reload guard
+separately for each URL until a successful interaction on that URL.

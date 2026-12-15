@@ -105,7 +105,6 @@ package enum SwiftWebWasmRuntimeHostScript {
         this.documentHydrationIndex = descriptor.hydrationIndex || null;
         this.manifest = null;
         this.failed = false;
-        this.recoveryKey = "swiftweb:recovery";
         this.validators = new Map();
         this.instances = new Map();
         this.loading = new Map();
@@ -413,9 +412,15 @@ package enum SwiftWebWasmRuntimeHostScript {
       }
 
       async loadBundles(bundleIDs) {
-        const ordered = this.dependencyClosure(bundleIDs);
-        for (const bundleID of ordered) {
-          await this.loadBundle(bundleID);
+        if (this.failed) throw new Error("SwiftWeb document requires rebootstrap");
+        try {
+          for (const bundleID of this.dependencyClosure(bundleIDs)) {
+            await this.loadBundle(bundleID);
+            if (this.failed) throw new Error("SwiftWeb document requires rebootstrap");
+          }
+        } catch (error) {
+          if (error?.swiftWebRequiresFullReload) this.failDocument(error);
+          throw error;
         }
       }
 
@@ -730,6 +735,10 @@ package enum SwiftWebWasmRuntimeHostScript {
         return result;
       }
 
+      get recoveryKey() {
+        return `swiftweb:recovery:${location.href}`;
+      }
+
       failDocument(error) {
         if (this.failed) return;
         this.failed = true;
@@ -738,43 +747,52 @@ package enum SwiftWebWasmRuntimeHostScript {
         this.recordFailure(error);
         console.error("SwiftWeb document requires rebootstrap", error);
         try {
-          if (sessionStorage.getItem(this.recoveryKey) === location.href) return;
-          sessionStorage.setItem(this.recoveryKey, location.href);
+          if (sessionStorage.getItem(this.recoveryKey) !== null) return;
+          sessionStorage.setItem(this.recoveryKey, "1");
         } catch {
           return;
         }
         window.location.reload();
       }
 
-      async fetchBundle(asset) {
+      async instantiateValidatedAsset(asset, instantiate) {
         const url = new URL(asset.path, location.href);
         const tag = this.validators.get(url.href);
         const digest = asset.contentHash?.toLowerCase();
-        if (!tag && !digest) return fetch(asset.path, { credentials: "same-origin" });
+        if (!tag && !digest) return instantiate(await fetch(asset.path, { credentials: "same-origin" }));
         if (digest && !/^[0-9a-f]{64}$/.test(digest)) throw new Error("Invalid SwiftWeb SHA-256");
         const matches = response => response?.status === 200 &&
           (!tag || response.headers.get("etag") === tag) &&
           response.headers.get("content-type")?.split(";")[0].trim() === "application/wasm";
         const reusable = response => matches(response) &&
           !/no-store|private/i.test(response.headers.get("cache-control") || "");
-        let cache;
+        let cache, stored;
         try {
           if (url.origin === location.origin) {
             cache = await window.caches.open("swiftweb-public-wasm");
-            const stored = await cache.match(url.href);
-            if (reusable(stored)) {
-              if (!digest) return stored;
-              const hash = await crypto.subtle.digest("SHA-256", await stored.clone().arrayBuffer());
-              if (Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2,"0")).join("") === digest) {
-                return stored;
-              }
-            }
+            stored = await cache.match(url.href);
           }
         } catch {
           // Storage is optional. A network response must pass the same checks.
           cache = undefined;
         }
-        const options = { credentials: "same-origin", cache: "no-cache" };
+        if (reusable(stored)) {
+          try {
+            if (digest) {
+              const hash = await crypto.subtle.digest("SHA-256", await stored.clone().arrayBuffer());
+              if (Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2,"0")).join("") !== digest) {
+                throw new WebAssembly.CompileError("Cached module digest mismatch");
+              }
+            }
+            return await instantiate(stored);
+          } catch (error) {
+            // Never replay a module's start function after a runtime trap.
+            if (!(error instanceof WebAssembly.CompileError || error instanceof WebAssembly.LinkError ||
+                  (error instanceof TypeError && stored.bodyUsed))) throw error;
+            await cache.delete(url.href).catch(() => {});
+          }
+        }
+        const options = { credentials: "same-origin", cache: stored ? "reload" : "no-cache" };
         if (digest) {
           const bytes = digest.match(/../g).map(pair => parseInt(pair, 16));
           options.integrity = "sha256-" + btoa(String.fromCharCode(...bytes));
@@ -787,54 +805,63 @@ package enum SwiftWebWasmRuntimeHostScript {
           if (digest) error.swiftWebRequiresFullReload = true;
           throw error;
         }
-        if (!response.ok) return response;
+        if (!response.ok) return instantiate(response);
         if (!matches(response)) {
           void response.body?.cancel().catch(() => {});
           const error = new Error("SwiftWeb bundle does not match the current document");
           error.swiftWebRequiresFullReload = true;
           throw error;
         }
-        if (cache && reusable(response)) {
-          void cache.put(url.href, response.clone()).catch(() => {});
+        // A response can only be cloned before streaming consumes its body.
+        const candidate = cache && reusable(response) ? response.clone() : null;
+        let instance;
+        try {
+          instance = await instantiate(response);
+        } catch (error) {
+          void candidate?.body?.cancel().catch(() => {});
+          throw error;
         }
-        return response;
+        if (candidate) void cache.put(url.href, candidate).catch(() => {});
+        return instance;
       }
 
       async instantiateBundleDetailed(bundle, imports, bundleMetrics) {
         const fetchStartedAt = this.now();
-        const response = await this.fetchBundle(bundle.asset);
-        bundleMetrics.fetchStatus = response.status;
-        if (!response.ok) {
-          throw this.wasmBundleRequestError(response, bundle.asset.path);
-        }
-        const bytes = await response.arrayBuffer();
-        bundleMetrics.byteLength = bytes.byteLength;
-        bundleMetrics.downloadMs = this.durationSince(fetchStartedAt);
+        return this.instantiateValidatedAsset(bundle.asset, async response => {
+          bundleMetrics.fetchStatus = response.status;
+          if (!response.ok) {
+            throw this.wasmBundleRequestError(response, bundle.asset.path);
+          }
+          const bytes = await response.arrayBuffer();
+          bundleMetrics.byteLength = bytes.byteLength;
+          bundleMetrics.downloadMs = this.durationSince(fetchStartedAt);
 
-        const compileStartedAt = this.now();
-        const module = await WebAssembly.compile(bytes);
-        bundleMetrics.compileMs = this.durationSince(compileStartedAt);
+          const compileStartedAt = this.now();
+          const module = await WebAssembly.compile(bytes);
+          bundleMetrics.compileMs = this.durationSince(compileStartedAt);
 
-        const instantiateStartedAt = this.now();
-        const instance = await WebAssembly.instantiate(module, imports);
-        bundleMetrics.instantiateMs = this.durationSince(instantiateStartedAt);
-        return instance;
+          const instantiateStartedAt = this.now();
+          const instance = await WebAssembly.instantiate(module, imports);
+          bundleMetrics.instantiateMs = this.durationSince(instantiateStartedAt);
+          return instance;
+        });
       }
 
       async instantiateBundleStreaming(bundle, imports, bundleMetrics) {
         const instantiateStartedAt = this.now();
-        const response = await this.fetchBundle(bundle.asset);
-        bundleMetrics.fetchStatus = response.status;
-        const contentLength = Number(response.headers.get("content-length") || 0);
-        if (Number.isFinite(contentLength) && contentLength > 0) {
-          bundleMetrics.byteLength = contentLength;
-        }
-        if (!response.ok) {
-          throw this.wasmBundleRequestError(response, bundle.asset.path);
-        }
-        const result = await WebAssembly.instantiateStreaming(Promise.resolve(response), imports);
-        bundleMetrics.streamingInstantiateMs = this.durationSince(instantiateStartedAt);
-        return result.instance || result;
+        return this.instantiateValidatedAsset(bundle.asset, async response => {
+          bundleMetrics.fetchStatus = response.status;
+          const contentLength = Number(response.headers.get("content-length") || 0);
+          if (Number.isFinite(contentLength) && contentLength > 0) {
+            bundleMetrics.byteLength = contentLength;
+          }
+          if (!response.ok) {
+            throw this.wasmBundleRequestError(response, bundle.asset.path);
+          }
+          const result = await WebAssembly.instantiateStreaming(Promise.resolve(response), imports);
+          bundleMetrics.streamingInstantiateMs = this.durationSince(instantiateStartedAt);
+          return result.instance || result;
+        });
       }
 
       wasmBundleRequestError(response, assetPath) {
@@ -1827,7 +1854,7 @@ package enum SwiftWebWasmRuntimeHostScript {
         const durationMs = this.durationSince(startedAt);
         if (!this.failed) {
           try {
-            if (sessionStorage.getItem(this.recoveryKey) === location.href) sessionStorage.removeItem(this.recoveryKey);
+            sessionStorage.removeItem(this.recoveryKey);
           } catch { /* Storage is optional. */ }
         }
         const dispatchMetrics = {
