@@ -34,8 +34,8 @@ npm run counter-wasm:webkit
 
 The test copies `Examples/CounterApp` into a temporary directory and rewrites
 only `swift-web` to the local checkout. The example and SwiftWeb declare
-`swift-html` with `from: "0.18.0"`; that release preserves the reviewed commit
-`c64f76f820baf91737119ebeb2e981bfe98707af`.
+`swift-html` with `from: "0.19.0"`; that release preserves the reviewed commit
+`499b07dcf9eb0db5cdf61c8e897ee9ec4ec0d646`.
 See the root [manifest](../../Package.swift) and [resolved pins](../../Package.resolved),
 and retain the temporary CounterApp's `Package.resolved` as run-specific evidence.
 The runner starts `sweb dev` and validates:

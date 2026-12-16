@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.17.0 - 2026-12-16
+
+SwiftWeb 0.17.0 is a source-package developer preview using [SwiftHTML 0.19.0](https://github.com/1amageek/swift-html/releases/tag/0.19.0).
+
+- Server-only documents skip browser startup and graph export. Interactive documents carry only the mounted client projection.
+- Publish reusable document resources and expand asset markers once over the original head.
+- Keep failed document navigation recoverable without automatic replay.
+- Update the CLI templates and examples to use the released dependencies.
+
 ## 0.16.0 - 2026-12-15
 
 SwiftWeb 0.16.0 is a source-package developer preview using [SwiftHTML 0.18.0](https://github.com/1amageek/swift-html/releases/tag/0.18.0).
