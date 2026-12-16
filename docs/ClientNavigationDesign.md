@@ -101,14 +101,14 @@ Required behavior:
 | Step | Contract |
 |---|---|
 | Fetch | Request `Accept: text/html` and same-origin credentials. |
-| Response validation | Non-HTML, failed, or unsafe responses fall back to native `window.location.assign`. |
+| Response validation | Reject unsafe or failed documents before merging. Bound the read to 35 seconds and offer explicit recovery. |
 | Head update | Merge SwiftWeb managed style tags and update `document.title`. |
 | Descriptor update | Replace `#client-runtime` descriptor from the fetched document before rebootstrap. |
 | DOM application | Navigation replaces the fetched document body atomically because route input changed. Invalidation uses protected node-level merging and must preserve client island DOM. |
 | Bundle loading | Reuse already loaded bundles. Load any newly required eager bundle before rebootstrap. |
 | Rebootstrap | Call `swiftweb_bootstrap` for active initial bundles with mode `navigation`. |
 | History | `pushState` for user clicks, `replaceState` only when explicitly requested by the runtime, and no push during `popstate`. |
-| Failure | Log the failure and fall back to native navigation rather than leaving the UI stuck. |
+| Failure | Report an accessible failure and offer explicit retry after Retry-After. Never replay a handled fetch automatically. |
 
 ## State Rules
 
@@ -121,7 +121,7 @@ reloading the browser runtime while applying the next route document."
 | Different component type or incompatible schema | Runtime must remount from the server document. |
 | Route-derived initializer input changes | Runtime must pass the new `location` to bootstrap so components can rebuild from the URL. |
 | Server invalidation on current route | Preserve active client DOM and compatible state. |
-| Redirect | Use native navigation or a fresh runtime state unless a future router contract explicitly supports redirect transitions. |
+| Redirect | Commit a same-origin redirect once. Fetch omits redirect fragments. A destination can return X-SwiftWeb-Redirect-Fragment on its final response, otherwise the original anchor is retained. Offer native continuation on unsafe responses. |
 
 Storyboard relies on this rule: changing `/storyboard/grid` to
 `/storyboard/style` must update the selected route and detail island without
@@ -132,7 +132,7 @@ downloading or restarting the 57 MB runtime artifact.
 | Browser feature | Contract |
 |---|---|
 | New route | After the body and its initial bundles are ready, scroll the document to the fragment target or to the top. |
-| Back / forward | `popstate` supersedes earlier queued navigation and restores the selected entry without pushing another one. Redirects use a native reload of the selected entry. |
+| Back / forward | `popstate` supersedes earlier queued navigation and restores the selected entry without pushing another one. Use the already fetched same-origin redirect at the selected entry. A failed traversal displays a destination error. |
 | Hash links | Same-document hash links remain native and their entries participate in later cross-route restoration. A resolved cross-route fragment receives focus when it supplies the navigation position. |
 | Invalidation | Keep the current scroll position. A refresh applies only to the document that owned the request. |
 | Modifier click | Native browser handling. |
@@ -142,8 +142,8 @@ downloading or restarting the 57 MB runtime artifact.
 
 The host stores document positions by history entry for the lifetime of the
 host. It observes scrolling on the current entry before a native fragment can
-move the viewport. The browser still owns native fragment scrolling and
-same-document restoration. The host applies saved positions after a cross-route
+move the viewport. Native fragment links retain browser scrolling. Enhanced entries use manual
+restoration so smooth scrolling cannot race the host after a body swap. The host applies saved positions after a cross-route
 merge, when the target document can accommodate them. A missing position uses
 the destination fragment or the top of the document.
 

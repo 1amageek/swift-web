@@ -49,6 +49,7 @@ const server = createServer((request, response) => {
     response.end(JSON.stringify({ kind: "invalidate" }));
     return;
   }
+  if (path === "/third" && redirectDetail) response.setHeader("X-SwiftWeb-Redirect-Fragment", "three");
   const title = path === "/list" ? "List" : path === "/detail" ? "Detail" : "Third";
   const html = `<!doctype html><link rel="icon" href="data:,">
     <title>${title}</title>
@@ -262,16 +263,56 @@ try {
       await follow("Venue", fragmentURL, "Detail");
       await traverse(-1, "/list", "List");
       const historyLength = await page.evaluate(() => history.length);
+      const beforeRedirect = origins.length;
       redirectDetail = true;
       try {
         await page.evaluate(() => history.forward());
         await ready("/third#three", "Third");
+        assert.deepEqual(origins.slice(beforeRedirect), ["/detail", "/third"]);
         assert.equal(await page.evaluate(() => history.length), historyLength);
         await page.waitForFunction(() => scrollY === 1150, null, { timeout: 4000 });
       } finally {
         redirectDetail = false;
       }
       assert.deepEqual(failures, []);
+      // Count all HTTP requests, including an accidental browser fallback.
+      await page.goto(origin + "/list");
+      await ready("/list", "List");
+      const alert = page.locator("#swiftweb-navigation-failure");
+      const retry = alert.getByRole("button");
+      for (const status of [429, 503, 0, 200]) {
+        let attempts = 0;
+        await page.route(origin + "/detail", route => {
+          attempts++;
+          if (!status) return route.abort();
+          return route.fulfill({ status, headers: { "Retry-After": status === 429 ? "1" : "0" },
+            contentType: "text/html", body: " " });
+        });
+        const length = await page.evaluate(() => history.length);
+        await page.getByRole("link", { name: "Detail", exact: true }).click();
+        await alert.waitFor({ timeout: 4000 });
+        if (status >= 400) assert.match(await alert.innerText(), new RegExp(String(status)));
+        if (status === 429) assert.equal(await retry.isDisabled(), true);
+        await page.evaluate(() => runtime.eventQueue);
+        assert.equal(page.url(), origin + "/list");
+        assert.equal(await page.evaluate(() => history.length), length);
+        assert.equal(attempts, 1);
+        await page.unroute(origin + "/detail");
+        await retry.click({ timeout: 4000 });
+        await ready("/detail", "Detail");
+        await traverse(-1, "/list", "List");
+      }
+      await scroll(330);
+      await follow("Detail", "/detail", "Detail");
+      await page.route(origin + "/list", route => route.fulfill({ status: 503 }));
+      await page.evaluate(() => history.back());
+      await alert.waitFor({ timeout: 4000 });
+      assert.equal(page.url(), origin + "/list");
+      assert.equal(await page.locator("h1").count(), 0);
+      await page.unroute(origin + "/list");
+      await retry.click();
+      await ready("/list", "List");
+      await assertScroll(330, "retry restores the destination history entry");
       console.log(`${engine}: navigation, history, fragments, queued requests, redirects and invalidation passed`);
     } finally {
       await browser.close();
