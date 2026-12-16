@@ -2,6 +2,45 @@ import SwiftHTML
 import SwiftWebStyle
 
 enum SwiftWebHeadAssets {
+    /// Only the original document head owns these slots. Appending slices
+    /// keeps large bodies and generated assets out of the marker scan.
+    static func expandingMarkers(in html: String, registry: StyleRegistry, nonce: String?) -> String {
+        let bytes = html.utf8
+        var start = bytes.startIndex
+        var result = ""
+        result.reserveCapacity(bytes.count)
+        var cursor = start
+        while cursor != bytes.endIndex {
+            defer { if cursor != bytes.endIndex { bytes.formIndex(after: &cursor) } }
+            guard bytes[cursor] == 60 else { continue }
+            let tail = bytes[cursor...]
+            if tail.starts(with: "</head>".utf8) { break }
+            guard tail.starts(with: "<!--swui-".utf8) else { continue }
+            let marker: String
+            let replacement: String
+            if tail.starts(with: "<!--swui-base-->".utf8) {
+                marker = "<!--swui-base-->"
+                replacement = baseStyle(from: registry, nonce: nonce)
+            } else if tail.starts(with: "<!--swui-atomic-->".utf8) {
+                marker = "<!--swui-atomic-->"
+                replacement = atomicStyle(from: registry, nonce: nonce)
+            } else if tail.starts(with: "<!--swui-head-links-->".utf8) {
+                marker = "<!--swui-head-links-->"
+                replacement = headLinks(from: registry)
+            } else if tail.starts(with: "<!--swui-head-scripts-->".utf8) {
+                marker = "<!--swui-head-scripts-->"
+                replacement = scripts(from: registry, nonce: nonce)
+            } else { continue }
+            result.append(contentsOf: html[start..<cursor])
+            result.append(replacement)
+            start = bytes.index(cursor, offsetBy: marker.utf8.count)
+            cursor = bytes.index(before: start)
+        }
+        guard start != bytes.startIndex else { return html }
+        result.append(contentsOf: html[start...])
+        return result
+    }
+
     /// Applies the document style bootstrap to a rendered page: registers the
     /// provider's stylesheet and scripts so the head markers pick them up, and
     /// stamps the root attributes onto the document `<body>` tag.

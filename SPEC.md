@@ -64,3 +64,9 @@ so a previously active host can replace the outgoing document index on history
 navigation. Preserve host startup for explicit clients including lifecycle-only
 components. Verify both paths through HTMLDocument.encodeResponse and direct
 loads plus history transitions with the actual browser.
+
+## Document asset expansion
+Resolve each original head asset marker once in source order. Preserve nonce,
+dynamic style order, UTF-8 content and literal markers outside the head. Never
+rescan generated assets or materialize the document as a character array.
+Test through encodeResponse and the Embedded document runtime.

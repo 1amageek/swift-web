@@ -34,6 +34,21 @@ private struct PageDocumentRuntimeStaticPage: Component {
 @Suite
 struct SwiftWebPageDocumentTests {
     @Test
+    func headAssetsLeaveLiteralBodyMarkersUntouched() async throws {
+        try await withRuntime { runtime in
+            let text = "<!--swui-atomic--><b>🇯🇵🌿</b><!--swui-base-->"
+            let response = try await PageDocument(title: "🧭") {
+                VStack { Text("Styled") }
+                rawHTML(text)
+            }.encodeResponse(for: Request(runtime: runtime))
+            let html = try #require(response.body.string)
+            #expect(html.contains(text))
+            #expect(html.components(separatedBy: "id=\"swui-base\"").count == 2)
+            #expect(html.contains("<title>🧭</title>"))
+        }
+    }
+
+    @Test
     func pageResponseAppliesDocumentStyleRootToBody() async throws {
         try await withRuntime { runtime in
             let request = Request(runtime: runtime)
