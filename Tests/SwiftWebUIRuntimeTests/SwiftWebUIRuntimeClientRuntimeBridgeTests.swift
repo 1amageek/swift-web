@@ -311,7 +311,16 @@ private struct WasmBridgeReplacementAfter: Component {
     }
 }
 
+private struct OriginalPanel: ClientComponent {
+    var content: some Component { WasmBridgeReplacementBefore() }
+}
+
+private struct ReplacementPanel: ClientComponent {
+    var content: some Component { WasmBridgeReplacementAfter() }
+}
+
 private struct WasmBridgeComponentReplacement: ClientComponent {
+    let replacesPanel: Bool
     @State private var showsAfter = false
 
     var content: some Component {
@@ -320,10 +329,18 @@ private struct WasmBridgeComponentReplacement: ClientComponent {
         }) {
             "Switch"
         }
-        if showsAfter {
-            WasmBridgeReplacementAfter()
+        if replacesPanel {
+            if showsAfter {
+                ReplacementPanel()
+            } else {
+                OriginalPanel()
+            }
         } else {
-            WasmBridgeReplacementBefore()
+            if showsAfter {
+                WasmBridgeReplacementAfter()
+            } else {
+                WasmBridgeReplacementBefore()
+            }
         }
     }
 }
@@ -406,12 +423,13 @@ private struct WasmBridgeMountedRoot: Component {
 }
 
 private struct WasmBridgeMountedReplacementRoot: Component {
+    let replacesPanel: Bool
     var content: some Component {
         div {
             span {
                 "server prefix"
             }
-            WasmBridgeComponentReplacement()
+            WasmBridgeComponentReplacement(replacesPanel: replacesPanel)
         }
     }
 }
@@ -766,9 +784,9 @@ struct SwiftWebUIRuntimeClientRuntimeBridgeTests {
         #expect(Set(secondUpdate.hydrationIndex?.handlers.map(\.handlerID) ?? []) == serverHandlerIDs)
     }
 
-    @Test
-    func bridgeRebasesReplacementSubtreeHydrationMarkersForMountedComponent() throws {
-        let serverArtifact = WasmBridgeMountedReplacementRoot().renderArtifact()
+    @Test(arguments: [false, true])
+    func bridgeReconcilesMountedContent(replacesPanel: Bool) throws {
+        let serverArtifact = WasmBridgeMountedReplacementRoot(replacesPanel: replacesPanel).renderArtifact()
         let serverIndex = serverArtifact.browserHydrationIndex()
         let component = try #require(serverIndex.components.first { component in
             component.typeName == String(reflecting: WasmBridgeComponentReplacement.self)
@@ -779,7 +797,7 @@ struct SwiftWebUIRuntimeClientRuntimeBridgeTests {
         let bridge = ClientRuntimeBridge<WasmBridgeComponentReplacement>(
             componentMount: ClientComponentMount(WasmBridgeComponentReplacement.self)
         ) { _ in
-            WasmBridgeComponentReplacement()
+            WasmBridgeComponentReplacement(replacesPanel: replacesPanel)
         }
 
         _ = try bridge.bootstrap(
@@ -798,6 +816,13 @@ struct SwiftWebUIRuntimeClientRuntimeBridgeTests {
             )
         )
         let nextIndex = try #require(update.hydrationIndex)
+        if !replacesPanel {
+            let before = try #require(serverIndex.nodes.first { $0.text == "Before replacement" })
+            #expect(update.commandBatch?.commands == [.updateText(node: before.id, value: "After replacement")])
+            #expect(nextIndex.node(before.id)?.text == "After replacement")
+            try assertCommandTargetsResolve(update)
+            return
+        }
         let replacement = try #require(update.commandBatch?.commands.compactMap(replacementSubtree).first { item in
             item.html.contains("After replacement")
         })
