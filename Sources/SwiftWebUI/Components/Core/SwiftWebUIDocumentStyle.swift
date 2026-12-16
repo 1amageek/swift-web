@@ -14,6 +14,10 @@ public enum SwiftWebUIDocumentStyle {
         DocumentStyleBootstrap.install(Provider(theme: theme))
     }
 
+    package static var defaultResources: some DocumentStyleBootstrapProvider {
+        Provider(theme: .liquidGlass)
+    }
+
     static func installIfNeeded() {
         install()
     }

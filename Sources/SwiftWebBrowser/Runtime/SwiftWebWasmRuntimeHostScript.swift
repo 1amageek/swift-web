@@ -4,6 +4,57 @@ package enum SwiftWebWasmRuntimeHostScript {
   private static let navigationDeadlineMilliseconds = 35_000
 
   package static let source = #"""
+    function readDocumentDescriptor(text) {
+      const descriptor = JSON.parse(text);
+      const index = descriptor.hydrationIndex;
+      if (!index || !("version" in index)) return descriptor;
+      if (index.version !== 1 || !Array.isArray(index.strings) || !Array.isArray(index.rows)) {
+        throw new Error("Unsupported hydration index");
+      }
+      const string = offset => {
+        if (!Number.isInteger(offset) || typeof index.strings[offset] !== "string") {
+          throw new Error("Invalid hydration string reference");
+        }
+        return index.strings[offset];
+      };
+      const id = rawValue => ({ rawValue });
+      const bindings = new Map();
+      for (const event of index.handlers) {
+        const key = event.nodeID.rawValue;
+        if (!bindings.has(key)) bindings.set(key, []);
+        bindings.get(key).push(event);
+      }
+      index.nodes = index.rows.map(([node, parent, children, kind, hash, content, attributes, component, slot, key]) => {
+        const role = string(kind);
+        const record = { id: id(node), childIDs: children.map(id), role, fingerprint: id(hash),
+          eventBindings: bindings.get(node) || [],
+          attributes: attributes.map(([name, type, value, handler, event]) => {
+            const attribute = { name: string(name), kind: { [string(type)]: {} } };
+            if (value != null) attribute.value = string(value);
+            if (handler != null) attribute.handlerID = id(string(handler));
+            if (event != null) attribute.eventName = string(event);
+            return attribute;
+          }) };
+        if (parent != null) record.parentID = id(parent);
+        if (content != null) record[role === "element" ? "name" : "text"] = string(content);
+        if (component != null) record.componentID = id(string(component));
+        if (slot != null) record.serverSlotID = string(slot);
+        if (key != null) record.key = key;
+        return record;
+      });
+      for (const component of index.components) {
+        component.environmentSnapshot = { values: component.environmentSnapshot.map(([key, type, encoding, value]) =>
+          ({ key: string(key), valueType: string(type), encoding: string(encoding), encodedValue: string(value) })) };
+      }
+      delete index.strings;
+      delete index.rows;
+      delete index.version;
+      return descriptor;
+    }
+
+    // Tie validation to the parsed destination. A rejected navigation must
+    // leave the active DOM intact, and one navigation should parse once.
+    const validatedDescriptor = Symbol("validatedDescriptor");
     const swiftWebRuntimeMarkers = Object.freeze({
       nodeAttribute: "\#(HTMLRuntimeMarkers.nodeAttribute)",
       keyAttribute: "\#(HTMLRuntimeMarkers.keyAttribute)",
@@ -1719,8 +1770,8 @@ package enum SwiftWebWasmRuntimeHostScript {
 
       parseServerDocument(html) {
         const nextDocument = new DOMParser().parseFromString(html, "text/html");
-        const styles = doc => Array.from(doc.querySelectorAll('link[rel="stylesheet"][integrity]'),
-          link => [link.getAttribute("href"), link.integrity]);
+        const styles = doc => Array.from(doc.querySelectorAll('link[rel="stylesheet"][integrity],script[src][integrity]'),
+          link => [link.getAttribute("href") || link.getAttribute("src"), link.integrity]);
         if (JSON.stringify(styles(document)) !== JSON.stringify(styles(nextDocument))) {
           const error = new Error("Document stylesheet release changed");
           error.requiresNativeNavigation = true;
@@ -1728,7 +1779,9 @@ package enum SwiftWebWasmRuntimeHostScript {
         }
         const validators = this.documentValidators(nextDocument);
         const nextDescriptor = nextDocument.getElementById("client-runtime")?.textContent;
-        const manifest = nextDescriptor && JSON.parse(nextDescriptor).manifest;
+        const descriptor = nextDescriptor && readDocumentDescriptor(nextDescriptor);
+        nextDocument[validatedDescriptor] = descriptor;
+        const manifest = descriptor?.manifest;
         if (validators.size !== this.validators.size ||
             Array.from(validators).some(([path, tag]) => this.validators.get(path) !== tag) ||
             manifest?.bundles?.some(bundle => {
@@ -1872,8 +1925,8 @@ package enum SwiftWebWasmRuntimeHostScript {
         if (!currentDescriptorElement || !nextDescriptorElement || !nextDescriptorElement.textContent) {
           return;
         }
+        const descriptor = nextDocument[validatedDescriptor] || readDocumentDescriptor(nextDescriptorElement.textContent);
         currentDescriptorElement.textContent = nextDescriptorElement.textContent;
-        const descriptor = JSON.parse(nextDescriptorElement.textContent);
         this.descriptor = descriptor;
         this.configuration = descriptor.wasm || this.configuration;
         this.security = descriptor.security || {};
@@ -3786,7 +3839,7 @@ package enum SwiftWebWasmRuntimeHostScript {
     const descriptorElement = document.getElementById("client-runtime");
 
     if (descriptorElement) {
-      const descriptor = JSON.parse(descriptorElement.textContent || "{}");
+      const descriptor = readDocumentDescriptor(descriptorElement.textContent || "{}");
 
       if (descriptor.mode === "wasm" && descriptor.wasm) {
         const runtime = new SwiftWebWasmRuntime(descriptor);

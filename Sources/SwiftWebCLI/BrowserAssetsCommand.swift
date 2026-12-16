@@ -1,4 +1,6 @@
 import Foundation
+import SwiftWebUI
+import SwiftWebStyle
 import SwiftWebBrowserRuntime
 
 struct BrowserAssetsCommand {
@@ -31,6 +33,11 @@ struct BrowserAssetsCommand {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try host.write(to: directory.appendingPathComponent("runtime-host.js"), atomically: true, encoding: .utf8)
         try runtime.write(to: directory.appendingPathComponent("javascript-kit-runtime.js"), atomically: true, encoding: .utf8)
+        let provider = SwiftWebUIDocumentStyle.defaultResources
+        let scripts = provider.scripts.map { $0.body }.joined(separator: "\n;\n")
+        for (name, value) in [("theme.css", provider.stylesheet), ("bootstrap.js", scripts), ("theme.id", provider.themeID)] {
+            try value.write(to: directory.appendingPathComponent(name), atomically: true, encoding: .utf8)
+        }
         print("Exported browser runtime assets to \(directory.path)")
     }
 }

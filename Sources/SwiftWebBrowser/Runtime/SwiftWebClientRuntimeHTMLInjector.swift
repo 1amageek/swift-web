@@ -21,7 +21,8 @@ package struct SwiftWebClientRuntimeHTMLInjector {
     package func inject(
         into html: String,
         descriptor: SwiftWebClientRuntimeDescriptor,
-        nonce: String? = nil
+        nonce: String? = nil,
+        compact: Bool = false
     ) throws -> String {
         var output = html
         if let wasm = descriptor.wasm {
@@ -30,12 +31,12 @@ package struct SwiftWebClientRuntimeHTMLInjector {
                 into: output
             )
         }
-        output = try injectBodyMarkup(bodyMarkup(for: descriptor, nonce: nonce), into: output)
+        output = try injectBodyMarkup(bodyMarkup(for: descriptor, nonce: nonce, compact: compact), into: output)
         return output
     }
 
-    private func bodyMarkup(for descriptor: SwiftWebClientRuntimeDescriptor, nonce: String?) throws -> String {
-        let descriptorJSON = try descriptorJSON(for: descriptor)
+    private func bodyMarkup(for descriptor: SwiftWebClientRuntimeDescriptor, nonce: String?, compact: Bool) throws -> String {
+        let descriptorJSON = try compact ? ClientRuntimeDescriptorEncoding.encode(descriptor, compact: true) : descriptorJSON(for: descriptor)
         let nonceAttribute = nonce.map { " nonce=\"\(HTMLWriter.escapeAttribute($0))\"" } ?? ""
         var markup = """
         <script type="application/json" id="\(Self.descriptorElementID)"\(nonceAttribute)>\(descriptorJSON)</script>

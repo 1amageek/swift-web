@@ -3,10 +3,10 @@ import SwiftWebActors
 
 /// Foundation-free encoding of the existing browser descriptor contract.
 package enum ClientRuntimeDescriptorEncoding {
-    package static func encode(_ descriptor: SwiftWebClientRuntimeDescriptor) -> String {
+    package static func encode(_ descriptor: SwiftWebClientRuntimeDescriptor, compact: Bool = false) -> String {
         var value: [String: ClientRuntimeDescriptorValue] = [
             "mode": .string(descriptor.mode.rawValue),
-            "hydrationIndex": hydrationIndexObject(descriptor.hydrationIndex),
+            "hydrationIndex": compact ? clientRows(descriptor.hydrationIndex) : hydrationIndexObject(descriptor.hydrationIndex),
             "actorBindings": .array(descriptor.actorBindings.map { binding in
                 .object(["contractKey": .string(binding.contractKey), "actorTypeHigh": .string(String(binding.actorID.type.high)),
                     "actorTypeLow": .string(String(binding.actorID.type.low)), "actorIdentity": .string(binding.actorID.identity)])
@@ -71,13 +71,61 @@ package enum ClientRuntimeDescriptorEncoding {
         if let id = manifest.runtimeBundleID { value["runtimeBundleID"] = .string(id.rawValue) }
         return .object(value)
     }
+    // Rows retain the exact children and fingerprints used by the differ.
+    // Intern byte-identical values only. Swift String equality also matches
+    // canonically equivalent but byte-distinct user input.
+    private static func clientRows(_ index: BrowserHydrationIndex) -> ClientRuntimeDescriptorValue {
+        typealias Value = ClientRuntimeDescriptorValue
+        var offsets: [[UInt8]: Int] = [:]
+        var strings: [Value] = []
+        func reference(_ text: String?) -> Value {
+            guard let text else { return .null }
+            let key = Array(text.utf8)
+            if let offset = offsets[key] { return .number(String(offset)) }
+            let offset = strings.count
+            strings.append(.string(text))
+            offsets[key] = offset
+            return .number(String(offset))
+        }
+        func identifier(_ id: HTMLNodeID) -> Value { .number(String(id.rawValue)) }
+        let rows = index.nodes.map { node -> Value in
+            let attributes = node.attributes.map { attribute -> Value in
+                var fields = [reference(attribute.name), reference(attributeKindName(attribute.kind)), reference(attribute.value)]
+                if attribute.handlerID != nil || attribute.eventName != nil {
+                    fields.append(reference(attribute.handlerID?.rawValue))
+                    fields.append(reference(attribute.eventName))
+                }
+                return .array(fields)
+            }
+            var fields: [Value] = [identifier(node.id), node.parentID.map(identifier) ?? .null,
+                .array(node.childIDs.map(identifier)), reference(node.role.rawValue),
+                .number(String(node.fingerprint.rawValue)), reference(node.name ?? node.text), .array(attributes)]
+            if node.componentID != nil || node.serverSlotID != nil || node.key != nil {
+                fields.append(reference(node.componentID?.rawValue))
+                fields.append(reference(node.serverSlotID?.rawValue))
+                if let key = node.key { fields.append(keyObject(key)) }
+            }
+            return .array(fields)
+        }
+        let components = index.components.map { component -> Value in
+            let values = component.environmentSnapshot.values.map { entry -> Value in
+                .array([reference(entry.key), reference(entry.valueType), reference(entry.encoding), reference(entry.encodedValue)])
+            }
+            return hydrationComponentObject(component, environment: .array(values))
+        }
+        return .object(["version": .number("1"), "strings": .array(strings), "rows": .array(rows),
+            "rootID": nodeObject(index.rootID), "components": .array(components),
+            "serverSlots": .array(index.serverSlots.map(serverSlotObject)),
+            "handlers": .array(index.handlers.map(eventBindingObject))])
+    }
+
     private static func hydrationIndexObject(
         _ index: BrowserHydrationIndex
     ) -> ClientRuntimeDescriptorValue {
         .object([
             "rootID": nodeObject(index.rootID),
             "nodes": .array(index.nodes.map(hydrationNodeObject)),
-            "components": .array(index.components.map(hydrationComponentObject)),
+            "components": .array(index.components.map { hydrationComponentObject($0) }),
             "serverSlots": .array(index.serverSlots.map(serverSlotObject)),
             "handlers": .array(index.handlers.map(eventBindingObject)),
         ])
@@ -116,7 +164,7 @@ package enum ClientRuntimeDescriptorEncoding {
     }
 
     private static func hydrationComponentObject(
-        _ component: BrowserHydrationComponentRecord
+        _ component: BrowserHydrationComponentRecord, environment: ClientRuntimeDescriptorValue? = nil
     ) -> ClientRuntimeDescriptorValue {
         var value: [String: ClientRuntimeDescriptorValue] = [
             "id": componentObject(component.id),
@@ -126,7 +174,7 @@ package enum ClientRuntimeDescriptorEncoding {
             "loadPolicy": .string(component.loadPolicy.rawValue),
             "serverSlotIDs": .array(component.serverSlotIDs.map { .string($0.rawValue) }),
             "stateSlots": .array(component.stateSlots.map(stateSlotObject)),
-            "environmentSnapshot": environmentSnapshotObject(component.environmentSnapshot),
+            "environmentSnapshot": environment ?? environmentSnapshotObject(component.environmentSnapshot),
         ]
         if let bundleID = component.bundleID {
             value["bundleID"] = .string(bundleID.rawValue)

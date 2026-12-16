@@ -70,3 +70,24 @@ Resolve each original head asset marker once in source order. Preserve nonce,
 dynamic style order, UTF-8 content and literal markers outside the head. Never
 rescan generated assets or materialize the document as a character array.
 Test through encodeResponse and the Embedded document runtime.
+
+## Document delivery
+
+SwiftHTML owns projected nodes, events, slot boundaries and the allocation
+ceiling. SwiftWeb owns their lossless transport to the matching browser host.
+Default documents preserve the original descriptor and inline style bootstrap.
+An opted-in document can reference integrity-bound bootstrap assets for its
+theme and use versioned compact hydration. The browser expands it before
+mount or replacement. Keep original text bytes, keys, child order, bindings,
+actor routes and state. Reject unknown formats and invalid references.
+The regular browser bundle sees its existing index. Keep the empty server
+descriptor free of a runtime download.
+
+DocumentStyle owns the immutable delivery choice inside its existing per-render
+mutex. Only matching themes externalize bootstrap resources. Dynamic styles,
+security nonces and document order remain per request. The CLI exports the
+same provider's CSS and scripts. Reject incompatible resource transitions.
+Report graph, head, projection and serialization durations via Server-Timing
+on opted-in responses. A missing clock is not a zero-duration measurement.
+Verify projection, escaping, resource isolation, browser navigation, real client
+interactions and current page content using the paired Calendar workload.

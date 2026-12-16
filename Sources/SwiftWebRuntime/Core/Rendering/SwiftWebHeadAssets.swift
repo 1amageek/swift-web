@@ -4,7 +4,7 @@ import SwiftWebStyle
 enum SwiftWebHeadAssets {
     /// Only the original document head owns these slots. Appending slices
     /// keeps large bodies and generated assets out of the marker scan.
-    static func expandingMarkers(in html: String, registry: StyleRegistry, nonce: String?) -> String {
+    static func expandingMarkers(in html: String, registry: StyleRegistry, nonce: String?, resources: DocumentResources? = nil) -> String {
         let bytes = html.utf8
         var start = bytes.startIndex
         var result = ""
@@ -20,7 +20,9 @@ enum SwiftWebHeadAssets {
             let replacement: String
             if tail.starts(with: "<!--swui-base-->".utf8) {
                 marker = "<!--swui-base-->"
-                replacement = baseStyle(from: registry, nonce: nonce)
+                replacement = baseStyle(from: registry, nonce: nonce) + (resources.map {
+                    #"<link rel="stylesheet" href="\#(escapedAttribute($0.stylesheetPath))" integrity="\#(escapedAttribute($0.stylesheetIntegrity))" crossorigin="anonymous">"#
+                } ?? "")
             } else if tail.starts(with: "<!--swui-atomic-->".utf8) {
                 marker = "<!--swui-atomic-->"
                 replacement = atomicStyle(from: registry, nonce: nonce)
@@ -29,7 +31,10 @@ enum SwiftWebHeadAssets {
                 replacement = headLinks(from: registry)
             } else if tail.starts(with: "<!--swui-head-scripts-->".utf8) {
                 marker = "<!--swui-head-scripts-->"
-                replacement = scripts(from: registry, nonce: nonce)
+                replacement = scripts(from: registry, nonce: nonce) + (resources.map {
+                    let attribute = nonce.map { " nonce=\"\(escapedAttribute($0))\"" } ?? ""
+                    return #"<script defer src="\#(escapedAttribute($0.scriptPath))" integrity="\#(escapedAttribute($0.scriptIntegrity))" crossorigin="anonymous"\#(attribute)></script>"#
+                } ?? "")
             } else { continue }
             result.append(contentsOf: html[start..<cursor])
             result.append(replacement)
@@ -54,9 +59,11 @@ enum SwiftWebHeadAssets {
         else {
             return html
         }
-        registry.registerStylesheet(provider.stylesheet)
-        for script in provider.scripts {
-            registry.registerScript(id: script.id, body: script.body)
+        if document.publishedResources?.themeID != provider.themeID {
+            registry.registerStylesheet(provider.stylesheet)
+            for script in provider.scripts {
+                registry.registerScript(id: script.id, body: script.body)
+            }
         }
 
         guard let bodyStart = html.firstRangeOfSubstring("<body"),

@@ -15,6 +15,7 @@ import Synchronization
 public final class DocumentStyle: Sendable {
     private struct State {
         var bootstrapRequired = false
+        var resources: DocumentResources?
         var preference: DocumentColorSchemePreference?
     }
     private let state: Mutex<State>
@@ -43,6 +44,15 @@ public final class DocumentStyle: Sendable {
 
     public var bootstrapRequired: Bool {
         state.withLock { $0.bootstrapRequired }
+    }
+
+    /// Opts this document into the matching release's compact browser protocol.
+    public func usePublishedResources(_ resources: DocumentResources) {
+        state.withLock { $0.resources = resources }
+    }
+
+    package var publishedResources: DocumentResources? {
+        state.withLock { $0.resources }
     }
 
     /// Records the document's preferred color scheme. Later writers win. An

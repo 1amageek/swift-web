@@ -264,10 +264,10 @@ struct SwiftWebClientRuntimeTests {
     }
 
     @Test
-    func clientHydrationIndexPrunerKeepsOnlyClientComponentSubtrees() throws {
+    func clientProjectionKeepsOnlyClientComponentSubtrees() throws {
         let artifact = RuntimeStaticPage().renderArtifact()
         let fullIndex = BrowserHydrationIndexExporter().export(artifact)
-        let prunedIndex = SwiftWebClientHydrationIndexPruner.prune(fullIndex)
+        let prunedIndex = BrowserHydrationIndexExporter().clientSubtrees(in: artifact).index
         let component = try #require(fullIndex.components.first)
         let prunedTexts = Set(prunedIndex.nodes.compactMap(\.text))
 
@@ -280,10 +280,10 @@ struct SwiftWebClientRuntimeTests {
     }
 
     @Test
-    func clientHydrationIndexPrunerReturnsEmptyForServerOnlyPages() {
+    func clientProjectionReturnsEmptyForServerOnlyPages() {
         let artifact = RuntimeServerOnlyPage().renderArtifact()
         let fullIndex = BrowserHydrationIndexExporter().export(artifact)
-        let prunedIndex = SwiftWebClientHydrationIndexPruner.prune(fullIndex)
+        let prunedIndex = BrowserHydrationIndexExporter().clientSubtrees(in: artifact).index
 
         #expect(fullIndex.components.isEmpty)
         #expect(prunedIndex.nodes.isEmpty)

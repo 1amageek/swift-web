@@ -16,6 +16,7 @@ extension HTMLDocument {
             .withBrowserHydrationMarkers(runtime.emitsBrowserHydrationMarkers)
         let styleRegistry = StyleRegistry()
         let documentStyle = DocumentStyle()
+        let started = DocumentRenderTiming.now()
         let artifact = StyleRegistry.withCurrent(styleRegistry) {
             DocumentStyle.withCurrent(documentStyle) {
                 renderArtifact(
@@ -25,6 +26,7 @@ extension HTMLDocument {
                 )
             }
         }
+        let rendered = DocumentRenderTiming.now()
         SwiftWebDiagnostics.emit(artifact.diagnostics)
         let nonce = securityContext?.cspNonce
         let documentHTML = SwiftWebHeadAssets.applyDocumentStyle(
@@ -32,7 +34,11 @@ extension HTMLDocument {
             registry: styleRegistry,
             document: documentStyle
         )
-        let renderedHTML = SwiftWebHeadAssets.expandingMarkers(in: documentHTML, registry: styleRegistry, nonce: nonce)
+        let resources = documentStyle.publishedResources
+        let bootstrap = documentStyle.bootstrapRequired && resources?.themeID == DocumentStyleBootstrap.installed?.themeID
+        let renderedHTML = SwiftWebHeadAssets.expandingMarkers(in: documentHTML, registry: styleRegistry, nonce: nonce,
+            resources: bootstrap ? resources : nil)
+        let assembled = DocumentRenderTiming.now()
 
         switch runtime {
         case .disabled:
@@ -45,11 +51,10 @@ extension HTMLDocument {
             // Keep an empty descriptor for navigation from a running client.
             // A direct visit to a server-only document needs no browser runtime.
             let hasClients = !artifact.hydration.components.isEmpty
-            let fullHydrationIndex: BrowserHydrationIndex = hasClients
-                ? BrowserHydrationIndexExporter().export(artifact)
-                : .empty
+            let projection = BrowserHydrationIndexExporter().clientSubtrees(in: artifact)
+            let clientHydrationIndex = projection.index
             #if hasFeature(Embedded)
-            guard !fullHydrationIndex.components.contains(where: { $0.typeName == "EmbeddedType" }) else {
+            guard !clientHydrationIndex.components.contains(where: { $0.typeName == "EmbeddedType" }) else {
                 throw EmbeddedProfileError.clientComponentIdentityUnavailable
             }
             guard !artifact.hydration.components.flatMap({ $0.stateSlots }).contains(where: { $0.valueType == "EmbeddedType" }) else {
@@ -59,7 +64,6 @@ extension HTMLDocument {
                 throw EmbeddedProfileError.clientEnvironmentSnapshotUnavailable
             }
             #endif
-            let clientHydrationIndex = SwiftWebClientHydrationIndexPruner.prune(fullHydrationIndex)
             let manifest = SwiftWebWasmClientManifestBuilder.manifest(
                 from: artifact,
                 runtime: wasmRuntime
@@ -67,7 +71,7 @@ extension HTMLDocument {
             let descriptor = SwiftWebClientRuntimeDescriptor(
                 mode: .wasm,
                 hydrationIndex: clientHydrationIndex,
-                documentNodeIDUpperBound: fullHydrationIndex.nodes.lazy.map { $0.id.rawValue }.max(),
+                documentNodeIDUpperBound: hasClients ? projection.documentNodeIDUpperBound : nil,
                 manifest: manifest,
                 wasm: hasClients ? wasmRuntime : nil,
                 security: request.clientSecurityDescriptor,
@@ -79,14 +83,20 @@ extension HTMLDocument {
                 manifest,
                 clientHydrationIndex
             )
+            let projected = DocumentRenderTiming.now()
             let runtimeHTML = try SwiftWebClientRuntimeHTMLInjector().inject(
                 into: annotatedHTML,
                 descriptor: descriptor,
-                nonce: nonce
+                nonce: nonce,
+                compact: resources != nil && hasClients
             )
             let html = developmentHooks.injectHTML(runtimeHTML, nonce)
+            var headers = developmentHooks.htmlHeaders()
+            if resources != nil, let phases = DocumentRenderTiming.header([started, rendered, assembled, projected, DocumentRenderTiming.now()]) {
+                headers[HTTPField.Name("Server-Timing")!] = phases
+            }
             return Response(
-                headers: developmentHooks.htmlHeaders(),
+                headers: headers,
                 body: .init(string: html)
             )
         }

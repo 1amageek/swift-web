@@ -31,8 +31,44 @@ private struct PageDocumentRuntimeStaticPage: Component {
     }
 }
 
+private struct PublishedPageContent: Component {
+    var content: some Component {
+        let _ = DocumentStyle.current?.usePublishedResources(DocumentResources(
+            themeID: "liquid-glass", stylesheetPath: "/root.css", stylesheetIntegrity: "sha256-test",
+            scriptPath: "/root.js", scriptIntegrity: "sha256-code"))
+        VStack { Text("Styled") }
+        PageDocumentRuntimeClientComponent()
+    }
+}
+
 @Suite
 struct SwiftWebPageDocumentTests {
+    @Test
+    func publishedResourcesAreScopedToOneDocument() async throws {
+        try await withRuntime { runtime in
+            runtime.swiftWebClientRuntime = .wasm(SwiftWebWasmClientRuntime(
+                manifestPath: "/assets/client.json", runtimeAssetPath: "/assets/client.wasm"))
+            let response = try await PageDocument(title: "Published") {
+                PublishedPageContent()
+            }.encodeResponse(for: Request(runtime: runtime))
+            let html = try #require(response.body.string)
+            #expect(html.contains("href=\"/root.css\" integrity=\"sha256-test\""))
+            #expect(html.contains("src=\"/root.js\" integrity=\"sha256-code\""))
+            #expect(!html.contains("window.__swuiGlass"))
+            #expect(html.contains("\"rows\":[["))
+            let timing = try #require(response.headers[HTTPField.Name("Server-Timing")!])
+            for phase in ["graph", "head", "projection", "serialization"] {
+                #expect(timing.contains(phase + ";dur="))
+            }
+            let next = try await PageDocument(title: "Inline") {
+                VStack { Text("Styled") }
+            }.encodeResponse(for: Request(runtime: runtime))
+            let second = try #require(next.body.string)
+            #expect(!second.contains("/root.css"))
+            #expect(second.contains("window.__swuiGlass"))
+        }
+    }
+
     @Test
     func headAssetsLeaveLiteralBodyMarkersUntouched() async throws {
         try await withRuntime { runtime in

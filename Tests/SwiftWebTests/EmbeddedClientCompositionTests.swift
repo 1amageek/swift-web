@@ -1,5 +1,8 @@
 import ActorSystemCore
 import Foundation
+#if canImport(JavaScriptCore)
+import JavaScriptCore
+#endif
 import SwiftHTML
 @testable import SwiftWebBrowserRuntime
 @testable import SwiftWebActors
@@ -39,6 +42,25 @@ struct EmbeddedClientCompositionTests {
             actorBindings: [.init(contractKey: "test", actorID: address)],
             actorRouteBindings: [.init(actorID: address, route: .init(transport: .swiftWebHTTP, endpoint: .init("/_swiftweb/actors/frame")))])
         let portable = ClientRuntimeDescriptorEncoding.encode(descriptor)
+        let compact = ClientRuntimeDescriptorEncoding.encode(descriptor, compact: true)
+        #expect(!compact.contains("</script>"))
+        #expect(compact.utf8.count < portable.utf8.count)
+        #if canImport(JavaScriptCore)
+        let context = try #require(JSContext())
+        let source = SwiftWebWasmRuntimeHostScript.source
+        let begin = try #require(source.range(of: "function readDocumentDescriptor("))
+        let end = try #require(source.range(of: "const swiftWebRuntimeMarkers"))
+        context.evaluateScript(String(source[begin.lowerBound..<end.lowerBound]))
+        let decode = try #require(context.objectForKeyedSubscript("readDocumentDescriptor"))
+        let expanded = try #require(decode.call(withArguments: [compact])?.toDictionary() as? [String: Any])
+        let original = try #require(decode.call(withArguments: [portable])?.toDictionary() as? [String: Any])
+        let wireDifferences = descriptorDifferences(expanded, original, path: "$")
+        #expect(wireDifferences.isEmpty, "\(wireDifferences)")
+        #expect(context.exception == nil)
+        let broken = compact.replacingOccurrences(of: #""strings":["#, with: #""strings":[],"unused":["#)
+        decode.call(withArguments: [broken])
+        #expect(context.exception != nil)
+        #endif
         let nativeObject = try JSONSerialization.jsonObject(with: JSONEncoder().encode(descriptor)) as! NSDictionary
         let portableObject = try JSONSerialization.jsonObject(with: Data(portable.utf8)) as! NSDictionary
         let differences = descriptorDifferences(portableObject, nativeObject, path: "$")
