@@ -1,13 +1,104 @@
 # SwiftWeb
 
-SwiftWeb is a Swift framework for server-rendered web applications with an
-optional Swift WASM browser runtime. Applications describe routes and complete
-HTML documents in Swift, use SwiftWebUI for higher-level components, and opt
-individual client components into hydration, local state, and browser events.
+Build server-rendered web apps in Swift. Define routes with `@Page`, compose
+HTML with SwiftHTML, and add interactive SwiftWebUI components where you
+need them.
 
-> SwiftWeb 0.19.0 is a developer preview. Use the pinned Swift 6.4 snapshot
-> or an explicitly supported Swift release with its matching WASM SDK.
-> See [0.19.0](CHANGELOG.md#0190---2026-12-18).
+**Start with the latest Xcode.** The native server uses Swift Package Manager
+and the [Swift 6.4](https://www.swift.org/blog/swift-6.4-released/) compiler
+included with Xcode. No separate toolchain, CLI installation or WebAssembly
+SDK is required for the quick start.
+
+[Quick start](#quick-start) · [Browser components](#browser-components) ·
+[Development tools](#development-workflow) · [SwiftWeb 0.19.0 release notes](CHANGELOG.md#0190---2026-12-18)
+
+## Quick Start
+
+Open Xcode once to finish setup. SwiftWeb targets macOS 26.2 or later.
+In Terminal, create a directory for a two-file Swift package.
+
+```bash
+mkdir -p MyApp/Sources/MyApp
+cd MyApp
+```
+
+**1. Save the package definition as `Package.swift`.**
+
+```swift
+// swift-tools-version: 6.4
+import PackageDescription
+
+let package = Package(
+    name: "MyApp",
+    platforms: [.macOS("26.2")],
+    dependencies: [
+        .package(url: "https://github.com/1amageek/swift-web.git", from: "0.19.0"),
+        .package(url: "https://github.com/1amageek/swift-html.git", from: "0.21.0"),
+        .package(url: "https://github.com/swift-server/swift-http-server", exact: "0.1.0"),
+        .package(url: "https://github.com/apple/swift-http-api-proposal.git", exact: "0.2.0"),
+        .package(url: "https://github.com/apple/swift-collections.git", exact: "1.6.0"),
+    ],
+    targets: [
+        .executableTarget(
+            name: "MyApp",
+            dependencies: [
+                .product(name: "SwiftHTML", package: "swift-html"),
+                .product(name: "SwiftWeb", package: "swift-web"),
+                .product(name: "SwiftWebHTTPServerHost", package: "swift-web"),
+            ]
+        ),
+    ]
+)
+```
+
+The last three dependencies pin the HTTP stack to the versions used by
+SwiftWeb 0.19.0. Newer releases use APIs that require macOS 27 and can
+break a fresh build targeting macOS 26.2. Keep the generated
+`Package.resolved` in source control to reproduce the build.
+
+**2. Save the application as `Sources/MyApp/MyApp.swift`.**
+
+```swift
+import SwiftHTML
+import SwiftWeb
+import SwiftWebHTTPServerHost
+
+@main
+struct MyApp: SwiftWeb.App {
+    static func main() async throws {
+        try await MyApp().run()
+    }
+
+    var body: some Scene { HomePage() }
+}
+
+@Page("/")
+struct HomePage {
+    var document: some HTMLDocument {
+        PageDocument(title: "Home") {
+            main {
+                h1 { "Hello, SwiftWeb!" }
+            }
+        }
+    }
+}
+```
+
+**3. Start the server.** Open `Package.swift` in Xcode, select the `MyApp`
+scheme and **My Mac**, then choose **Product → Run**. If Xcode asks to enable
+the SwiftWeb macros, review the package before enabling them.
+
+You can also run the same app from the package directory in Terminal.
+
+```bash
+xcrun swift run MyApp
+```
+
+Open [http://127.0.0.1:8080/](http://127.0.0.1:8080/) to see **Hello, SwiftWeb!**
+
+If port 8080 is busy, run `xcrun swift run MyApp --port 8081` and open
+[port 8081](http://127.0.0.1:8081/). Stop the server with **Product → Stop**
+in Xcode or **Control-C** in Terminal.
 
 ## What You Build
 
@@ -29,96 +120,9 @@ flowchart LR
 | `SwiftWebUI` | Layout, controls, themes, modifiers, and client components |
 | `sweb` | Project generation, generated packages, development server, independent services, Storyboard, and production builds |
 
-## Requirements
-
-The host toolchain and WASM SDK use the same version. The defaults below
-apply when a supported official release pair is not explicitly selected.
-
-| Item | Required value |
-|---|---|
-| Swift tools version | `6.4` |
-| Swiftly selector | `6.4.x-snapshot-2026-08-14` |
-| Swift toolchain | `swift-6.4.x-DEVELOPMENT-SNAPSHOT-2026-08-14-a` |
-| Browser SDK | `swift-6.4.x-DEVELOPMENT-SNAPSHOT-2026-08-14-a_wasm` |
-| Package platform | macOS 26.2 or newer |
-
-Select the pinned Swift toolchain and install the matching WASM SDK. SwiftWeb
-automatically detects the toolchain in its standard macOS installation location.
-See [Toolchain](docs/Toolchain.md) for discovery rules and optional overrides.
-
-## Quick Start
-
-### Release 0.19.0
-
-Install the `sweb` executable from the 0.19.0 release with
-[Mint](https://github.com/yonaskolb/Mint):
-
-```bash
-export PATH="$SWIFT_WEB_TOOLCHAIN_BIN:$PATH"
-mint install 1amageek/swift-web@0.19.0 sweb
-sweb --help
-```
-
-Create and run an application:
-
-```bash
-sweb new MyApp --output .
-cd MyApp
-sweb dev
-```
-
-Open [http://127.0.0.1:3000](http://127.0.0.1:3000). If port 3000 is
-occupied, `sweb dev` selects the next available port and prints it.
-
-The generated package depends on released versions of SwiftWeb and SwiftHTML:
-
-```swift
-// swift-tools-version: 6.4
-
-import PackageDescription
-
-let package = Package(
-    name: "MyApp",
-    platforms: [.macOS("26.2")],
-    products: [
-        .library(name: "MyApp", targets: ["MyApp"]),
-    ],
-    dependencies: [
-        .package(url: "https://github.com/1amageek/swift-web.git", from: "0.19.0"),
-        .package(url: "https://github.com/1amageek/swift-html.git", from: "0.21.0"),
-    ],
-    targets: [
-        .target(
-            name: "MyApp",
-            dependencies: [
-                .product(name: "SwiftHTML", package: "swift-html"),
-                .product(name: "SwiftWeb", package: "swift-web"),
-            ],
-            swiftSettings: [
-                .enableUpcomingFeature("ApproachableConcurrency"),
-            ]
-        ),
-    ],
-    swiftLanguageModes: [.v6]
-)
-```
-
-### Try the current checkout
-
-To try changes from a checkout, build the CLI and run the example from that
-same checkout instead of mixing a released CLI with source from `main`:
-
-```bash
-git clone https://github.com/1amageek/swift-web.git
-cd swift-web
-swift build --product sweb --jobs 2
-export PATH="$PWD/.build/debug:$PATH"
-cd Examples/CounterApp
-sweb dev
-```
-
-The bundled examples resolve SwiftWeb from the repository root. See
-[CounterApp](Examples/CounterApp/README.md) for its local hosting model.
+The quick start uses `SwiftWebHTTPServerHost` to run the `@main` app.
+The host serves HTML directly. A browser runtime is optional and only
+needed for interactive client components.
 
 ## Authoring Model
 
@@ -310,8 +314,6 @@ complete page and cannot be nested inside a component. The full contract is in
 
 ### Reusing a public page model
 
-> Available in SwiftWeb 0.19.0 with SwiftHTML 0.21.0.
-
 When several URLs display the same public article, share the article data
 and build the document for each request. Declare `input` and `load(_:)` on
 the page. Add `loadCache` for model reuse and `layout(_:content:)` for a
@@ -335,9 +337,7 @@ struct ArticlePage {
     struct Params { let slug: String }
 
     var input: String { params.slug }
-    var cache: CachePolicy {
-        get async throws { .noStore }
-    }
+    var cache: CachePolicy { .noStore }
 
     private static let articles = PageLoadCache<String, Article>(
         capacity: 32,
@@ -379,7 +379,7 @@ nonempty revision are never stored or returned to other callers.
 Keep cookies, credentials, personal state and request-specific navigation out
 of the shared model. Existing `document` and `load()` pages need no changes.
 
-### Public page delivery (development branch)
+### Public page delivery
 
 For a public `@Page` with `input` and `load(_:)`, opt in with
 `var delivery: PageDelivery { .versioned }`. Use `.static` only for
@@ -486,6 +486,40 @@ bundle resolution, ownership, and production behavior.
 
 ## Development Workflow
 
+### Choosing a workflow
+
+| Goal | What to use |
+|---|---|
+| Serve a native Swift package | Xcode or `xcrun swift run` as in the [quick start](#quick-start). |
+| Generate a project and reload on edits | The optional `sweb` CLI and an [accepted host compiler](docs/Toolchain.md#version-contract). |
+| Run `ClientComponent` in the browser | The standard Swift SDK for WebAssembly matching the compiler used by the build. |
+| Build an Embedded deployment | A compatible adapter and the matching Embedded SDK. Check the adapter's browser runtime requirements separately. |
+
+### Using the optional CLI
+
+In SwiftWeb 0.19.0, `sweb new` and `sweb dev` check the host compiler even
+for a server-only project. Supported releases are Swift 6.4.0 and the
+Swift.org 6.4.1 toolchain. If the CLI rejects Xcode 27.2's Swift 6.4.2,
+use the [native quick start](#quick-start) or select a
+[compatible compiler and SDK](docs/Toolchain.md#optional-overrides).
+
+With a compatible compiler selected, install the CLI using
+[Mint](https://github.com/yonaskolb/Mint) and create a separate project.
+
+```bash
+mint install 1amageek/swift-web@0.19.0 sweb
+sweb new Starter --output .
+cd Starter
+sweb dev
+```
+
+Open the address printed by `sweb dev`. It starts at
+[http://127.0.0.1:3000](http://127.0.0.1:3000) and tries the next available
+port if necessary. The generated project defines a library and an `sweb.json`
+file. The CLI generates its executable host. If a fresh resolution selects
+HTTP libraries that require macOS 27, apply the three compatibility pins
+from the [quick start](#quick-start) to the app's `Package.swift`.
+
 `sweb dev` maintains desired source state and the currently serving worker. It
 materializes generated packages, rebuilds changed browser/server paths, swaps a
 ready worker, and recovers from build failures without discarding the last good
@@ -495,87 +529,75 @@ application.
 flowchart LR
   Edit["edit Sources"] --> Dev["sweb dev"]
   Dev --> Prepare["materialize .swiftweb/generated"]
-  Prepare --> Build["build WASM and server worker"]
+  Prepare --> Build["build server and optional WASM"]
   Build --> Serve["serve latest successful generation"]
   Serve --> HMR["browser HMR or page patch"]
   HMR --> Edit
 ```
 
-Generated content is build output. Keep application changes in `Package.swift`
-and `Sources`; do not edit `.swiftweb/generated` directly.
+Edit `Package.swift`, `sweb.json` and `Sources/` in your project. The CLI
+rebuilds `.swiftweb/generated/` from these inputs.
 
 | Command | Purpose |
 |---|---|
 | `sweb new <Name> [--output <directory>]` | Create a minimal application |
 | `sweb new <Name> --ai` | Create a chat-oriented SwiftWebUI application |
 | `sweb new <Name> --adapter <owner/repository>` | Add an adapter package and configured production environment |
-| `sweb prepare [--environment <name>] [--runtime standard|embedded]` | Resolve adapters and materialize configured environments |
+| `sweb prepare [--environment <name>] [--runtime standard\|embedded]` | Resolve adapters and materialize configured environments |
 | `sweb xcode` | Refresh and open `.swiftweb/generated/dev` |
 | `sweb dev [--environment <name>] [--host <host>] [--port <port>]` | Build and run the selected environment locally |
-| `sweb storyboard` | Runs the declared application through the [Storyboard selection contract](Sources/SwiftWebCLI/DESIGN.md); the [catalog](https://github.com/1amageek/swift-web-storyboard) is an independent repository |
-| `sweb build [--environment <name>] [--runtime standard|embedded]` | Build and verify the selected environment |
-| `sweb deploy [--environment <name>] [--runtime standard|embedded]` | Build, verify, and deploy the selected environment |
+| `sweb browser-assets --output <static-root>` | Export browser host and JavaScriptKit scripts for a static host |
+| `sweb storyboard [prepare\|build\|dev]` | Run the declared [Storyboard application](Sources/SwiftWebCLI/DESIGN.md) from its [standalone package](https://github.com/1amageek/swift-web-storyboard) |
+| `sweb build [--environment <name>] [--runtime standard\|embedded]` | Build and verify the selected environment |
+| `sweb deploy [--environment <name>] [--runtime standard\|embedded]` | Build, verify, and deploy the selected environment |
 | `sweb clean [--storyboard] [--swiftpm] [--all]` | Remove selected generated output |
 
-All package commands accept `--package-path <directory>`. Lifecycle commands
-select their default environment from the source-controlled `sweb.json`.
-
-Run `sweb xcode` to use the generated `<AppName>-dev` scheme in Xcode:
-
-```bash
-cd MyApp
-sweb xcode
-```
+Run package commands from the directory containing `sweb.json` or pass
+`--package-path <directory>`. Lifecycle commands read their defaults from
+that file. In the generated `Starter` project, run `sweb xcode` to open
+the generated development package.
 
 ## Production Builds and Deployment
 
-Build the complete selected environment. Service adapters build independent
-service applications, the Host adapter owns primary application compilation,
-and the Deployment adapter owns platform validation:
+A project created with `sweb new Starter` includes a `local` environment.
+Run `sweb build --environment local` to build it. To deploy, first
+[configure an adapter](#host-deployment-and-service-adapters) and select
+an environment declared in `sweb.json`. For an environment named `production`,
+build and verify it with the following command.
 
 ```bash
-cd MyApp
 sweb build --environment production
 ```
 
-Deploy only after the same environment has passed prepare and build:
+When ready to change the remote environment, run
+`sweb deploy --environment production`. This repeats preparation and
+verification before running the selected deployment tasks.
 
-```bash
-sweb deploy --environment production
-```
-
-`sweb deploy` reruns prepare and build before the deployment operation. Remote
-state changes remain isolated to selected Service and Deployment adapter deploy
-tasks.
-
-The browser runtime profile is selected at the build boundary. Application
-source keeps the same actor call surface in both profiles:
+For adapters that support the Embedded runtime profile, select it at
+build time. The Swift actor calls in your app stay the same.
 
 ```bash
 sweb build --environment production --runtime embedded
 ```
 
-Embedded builds use the pinned matching Embedded WASM SDK. The development
-server remains a Standard WASM workflow; use `prepare`, `build`, or `deploy` for
-Embedded artifacts.
+Use a matching Embedded WASM SDK for Embedded builds. The `--runtime`
+option applies to `prepare`, `build` and `deploy`. When `sweb dev` builds a
+browser runtime, it uses standard WASM.
 
 ## Project Layout
 
+The CLI creates these files for the minimal `Starter` project. Add reusable
+components under `Sources/Starter/` as your app grows.
+
 ```text
-MyApp/
+Starter/
 ├─ Package.swift
-├─ sweb.json                  source-controlled environments
-├─ Sources/MyApp/
+├─ README.md
+├─ sweb.json                  environments and command defaults
+├─ Sources/Starter/
 │  ├─ App.swift
-│  ├─ Routes/
-│  └─ Components/
-└─ .swiftweb/                 generated; do not edit
-   └─ generated/
-      ├─ environments/<name>/workspace/
-      │  └─ services/<service-name>/
-      ├─ dev/
-      ├─ server/
-      └─ wasm/
+│  └─ Routes/HomePage.swift
+└─ .swiftweb/                 generated by the CLI
 ```
 
 SwiftWeb itself is split into runtime, browser, UI, development, and host
@@ -595,12 +617,14 @@ sweb new App --adapter owner/repository --output .
 
 The adapter repository contract is documented in
 [Host, Deployment, and Service Adapter Contract](docs/AdapterContract.md).
-Service applications remain build/deploy units rather than Swift-facing
-interfaces. Actor connections retain the concrete Swift Distributed Actor
-surface described by the
+Service applications are independent units of deployment. Actor connections
+retain the concrete Swift Distributed Actor interface described by the
 [Actor integration design](Sources/SwiftWebRuntime/Actors/DESIGN.md).
 
 ## Examples
+
+The bundled examples depend on released SwiftWeb and SwiftHTML packages.
+They use the [CLI workflow](#using-the-optional-cli).
 
 | Example | Demonstrates |
 |---|---|
@@ -608,7 +632,8 @@ surface described by the
 | [CounterApp](Examples/CounterApp) | `.actor(Type.self, identity:)`, local Actor hosting, browser and server `@RemoteActor` calls, hydration, and Server Actions |
 
 ```bash
-cd Examples/HelloWorld
+git clone https://github.com/1amageek/swift-web.git
+cd swift-web/Examples/HelloWorld
 sweb dev
 ```
 
@@ -620,9 +645,11 @@ architecture decisions, and verification runbooks.
 
 ## Contributing
 
-Use the pinned toolchain for every validation command. Run the non-Metal
-Native tests with SwiftPM. Bound compilation separately so a cold build does
-not consume the test execution budget:
+For repository validation, follow the [toolchain contract](docs/Toolchain.md).
+The checkout's `.swift-version` selects a development snapshot for Swiftly
+users. It does not set the compiler for apps that consume SwiftWeb as a
+package dependency. Build the tests separately so a cold build does not
+consume the test execution budget.
 
 ```bash
 scripts/swift-test-timeout.sh 1200 -- swift build --build-tests --jobs 2

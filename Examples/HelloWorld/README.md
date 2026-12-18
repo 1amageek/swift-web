@@ -2,14 +2,16 @@
 
 HelloWorld is the minimal SwiftWeb example. It mounts a single page at `/` and renders a static SwiftWebUI view.
 
-Its package manifest uses the SwiftWeb checkout at the repository root, so the
-example exercises the current lifecycle and adapter schema.
+This project uses released SwiftWeb and SwiftHTML packages and the generated
+CLI host. To run a native server directly in Xcode, see the
+[quick start](../../README.md#quick-start).
 
 ## Structure
 
 ```text
 HelloWorld
 ├─ Package.swift
+├─ sweb.json
 └─ Sources/HelloWorld
    ├─ App.swift
    └─ Routes/HelloPage.swift
@@ -17,20 +19,15 @@ HelloWorld
 
 ## Run
 
-Select the pinned Swift 6.4 snapshot from the
-[toolchain contract](../../docs/Toolchain.md).
-
-When `sweb` is installed:
+Set up the [CLI](../../README.md#using-the-optional-cli), then run the
+following command in `Examples/HelloWorld`.
 
 ```bash
 sweb dev
 ```
 
-Open:
-
-```text
-http://127.0.0.1:3000/
-```
+Open the URL printed by `sweb dev`, usually
+[http://127.0.0.1:3000/](http://127.0.0.1:3000/).
 
 ## Build
 

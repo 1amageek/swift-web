@@ -77,7 +77,9 @@ uses two native hosts and a real browser to verify that separate boundary.
 
 ## Run
 
-Configure the pinned toolchain from [Toolchain](../../docs/Toolchain.md), then:
+Set up the [CLI](../../README.md#using-the-optional-cli) and the matching
+[standard Swift SDK for WebAssembly](../../docs/Toolchain.md#version-contract)
+for the browser counter. Run this command in `Examples/CounterApp`.
 
 ```bash
 sweb dev

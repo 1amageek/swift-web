@@ -5,12 +5,16 @@
 | `HelloWorld` | Minimal `@Page` and SwiftWebUI rendering example. |
 | `CounterApp` | Canonical `.actor(Type.self, identity:)` sample with local Actor hosting, server and browser `@RemoteActor` calls, WASM hydration, and Server Actions. |
 
-Select the pinned Swift 6.4 snapshot and install its matching WASM SDK as described
-in [Toolchain](../docs/Toolchain.md). Standard installations are detected automatically.
+For a native server with Xcode alone, follow the
+[quick start](../README.md#quick-start).
 
-Their package manifests resolve SwiftWeb from the repository root. This keeps
-the examples on the same runtime, adapter schema, and generated-package
-contract as the checkout being developed.
+These examples use the [optional CLI](../README.md#using-the-optional-cli)
+and resolve released SwiftWeb and SwiftHTML packages through SwiftPM.
+HelloWorld serves HTML directly. CounterApp also builds a browser runtime
+and needs the matching standard Swift SDK for WebAssembly.
+
+Run either example from the repository root. Use the port printed by
+`sweb dev` if the default port is busy.
 
 Run the hello world sample:
 
