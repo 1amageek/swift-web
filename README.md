@@ -379,6 +379,27 @@ nonempty revision are never stored or returned to other callers.
 Keep cookies, credentials, personal state and request-specific navigation out
 of the shared model. Existing `document` and `load()` pages need no changes.
 
+### Public page delivery (development branch)
+
+For a public `@Page` with `input` and `load(_:)`, opt in with
+`var delivery: PageDelivery { .versioned }`. Use `.static` only for
+build-bound data. The default, `.automatic`, requests no new sharing.
+Declare a nested `struct Input: Sendable, Equatable` with one immutable
+String, Int or Bool field per declaration. The macro evaluates the input
+once, then frames the route and each value in source order. Only printable
+ASCII without spaces is supported for receipt strings. Unsupported values
+disable reuse. The receipt contains public values, never secrets.
+
+The host must know how to derive the same public inputs before loading.
+Only a matched build and approved route with a complete input and validated
+revision can skip rendering. Use
+`NavigationLink(destination: .currentPage(localURL))` for local links whose
+query follows the request. The host validates and binds each occurrence
+and issues visitor credentials after shared work. For any unaccounted
+request dependency, leave delivery automatic. A declaration cannot prove
+that arbitrary Swift code is independent of cookies or global state.
+Component vetoes prohibit sharing. HTTP and model caches remain separate.
+
 ### Reusing markup at the edge
 
 For immutable markup, use SwiftHTML's

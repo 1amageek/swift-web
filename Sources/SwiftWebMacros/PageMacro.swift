@@ -62,7 +62,37 @@ public struct PageMacro: MemberMacro, ExtensionMacro {
             $0.name.text == "layout" && $0.signature.parameterClause.parameters.count == 2
                 && $0.signature.parameterClause.parameters.last?.firstName.text == "content"
         }
+        let publicDelivery = properties.contains("delivery")
         let documentResolver: String
+        var encoding = """
+        let document = try await page.resolveDocument()
+        let response = try await document.encodeResponse(for: req)
+        """
+        if publicDelivery {
+            guard takesInput, let input = members.compactMap({ $0.decl.as(StructDeclSyntax.self) })
+                .first(where: { $0.name.text == "Input" }), !input.memberBlock.members.isEmpty else {
+                throw MacroExpansionErrorMessage("Page delivery requires a nested Input and load(_:)")
+            }
+            let fields = try input.memberBlock.members.map { member -> String in
+                guard let property = member.decl.as(VariableDeclSyntax.self),
+                      property.bindingSpecifier.text == "let", property.attributes.isEmpty,
+                      property.modifiers.isEmpty, property.bindings.count == 1,
+                      let binding = property.bindings.first, binding.accessorBlock == nil,
+                      let name = binding.pattern.as(IdentifierPatternSyntax.self)?.identifier,
+                      let kind = binding.typeAnnotation?.type.as(IdentifierTypeSyntax.self),
+                      ["String", "Int", "Bool"].contains(kind.name.text) else {
+                    throw MacroExpansionErrorMessage("Public Input requires immutable String, Int or Bool fields")
+                }
+                return "deliveryKey.append(requestInput.\(name.trimmed))"
+            }
+            encoding = """
+            let requestInput = page.input
+            var deliveryKey = SwiftWeb.PageDeliveryKey(route: \(String(reflecting: model.path ?? "/")))
+            \(fields.joined(separator: "\n"))
+            let document = try await page.resolveDocument(requestInput)
+            let response = try await document.encodeResponse(for: req, delivery: page.delivery, key: deliveryKey)
+            """
+        }
         if takesInput {
             let loading = properties.contains("loadCache")
                 ? "try await self.loadCache.resolve(requestInput) { value in try await self.load(value) }"
@@ -70,9 +100,14 @@ public struct PageMacro: MemberMacro, ExtensionMacro {
             let composition = hasLayout
                 ? ".layout { body in self.layout(requestInput, content: body) }"
                 : ""
+            let inputBinding = publicDelivery ? """
+                  try await resolveDocument(self.input)
+              }
+              private func resolveDocument(_ requestInput: Input) async throws -> some SwiftHTML.HTMLDocument {
+              """ : "let requestInput = self.input"
             documentResolver = """
               func resolveDocument() async throws -> some SwiftHTML.HTMLDocument {
-                  let requestInput = self.input
+                  \(inputBinding)
                   let model = \(loading)
                   return document(model)\(composition)
               }
@@ -127,8 +162,7 @@ public struct PageMacro: MemberMacro, ExtensionMacro {
                             SwiftWeb.RequestValues(request: req, params: params, searchParams: searchParams)
                         ) {
                             let page = routePage
-                            let document = try await page.resolveDocument()
-                            let response = try await document.encodeResponse(for: req)
+                            \(encoding)
                             return response.cache(try await page.cache)
                         }
                     }

@@ -109,3 +109,11 @@ input and evict the least recently validated or inserted entry. A cold leader
 performs no extra probe. Never publish cancelled, failed or unstamped results.
 Waiter cancellation is independent. Release the flight on every exit, allowing
 retry after cancellation, and propagate loader and validation errors.
+
+## Page delivery
+A page may opt into static or versioned public delivery using an immutable
+flat Input of String, Bool or Int. The route and ordered typed values identify
+the result within a build. Only an explicitly matched host plan may share it.
+Render once with the same input used for loading. The graph may veto reuse.
+Unknown bindings and missing version evidence preclude sharing. HTTP cache
+directives and projection lifetime remain independent.

@@ -5,6 +5,11 @@ import SwiftWebStyle
 
 extension HTMLDocument {
     public func encodeResponse(for request: Request) async throws -> Response {
+        try await encodeResponse(for: request, delivery: .automatic, key: nil)
+    }
+
+    public func encodeResponse(for request: Request, delivery: PageDelivery,
+                               key: PageDeliveryKey?) async throws -> Response {
         let stateStore = StateStore()
         let baseOptions = SwiftWebRenderOptions.current
         let runtime = request.swiftWebClientRuntime
@@ -12,7 +17,7 @@ extension HTMLDocument {
         let developmentHooks = await SwiftWebDevelopmentSupport.shared.currentHooks()
 
         let manifest = componentResources
-        let edgeDeployment = manifest.flatMap { _ in request.headers[HTTPField.Name("X-SwiftWeb-Resources")!] }
+        let edgeDeployment = request.headers[HTTPField.Name("X-SwiftWeb-Resources")!]
         let options = baseOptions
             .withResources(manifest, edgeDeployment: edgeDeployment)
             .withClientHandlerClosures(runtime.capturesClientHandlerClosures)
@@ -34,6 +39,16 @@ extension HTMLDocument {
         if artifact.diagnostics.contains(where: { $0.code == .invalidPlacement || $0.code == .invalidBodyCount }) {
             throw Abort(.internalServerError, reason: "Invalid document layout or renderer placement")
         }
+        var headers = developmentHooks.htmlHeaders()
+        if let edgeDeployment {
+            let name = HTTPField.Name("X-SwiftWeb-Delivery")!
+            if artifact.sharing == .prohibited || artifact.hasErrors ||
+                (artifact.sharing == .requiresVersion && delivery != .versioned) {
+                headers[name] = "deny"
+            } else if delivery != .automatic {
+                headers[name] = edgeDeployment == manifest?.deployment ? (key?.receipt(for: delivery) ?? "deny") : "deny"
+            }
+        }
         let nonce = securityContext?.cspNonce
         let documentHTML = SwiftWebHeadAssets.applyDocumentStyle(
             to: artifact.html,
@@ -50,7 +65,7 @@ extension HTMLDocument {
         case .disabled:
             let html = developmentHooks.injectHTML(renderedHTML, nonce)
             return Response(
-                headers: developmentHooks.htmlHeaders(),
+                headers: headers,
                 body: .init(string: html)
             )
         case .wasm(let wasmRuntime):
@@ -97,7 +112,6 @@ extension HTMLDocument {
                 compact: resources != nil && hasClients
             )
             let html = developmentHooks.injectHTML(runtimeHTML, nonce)
-            var headers = developmentHooks.htmlHeaders()
             if resources != nil, let phases = DocumentRenderTiming.header([started, rendered, assembled, projected, DocumentRenderTiming.now()]) {
                 headers[HTTPField.Name("Server-Timing")!] = phases
             }

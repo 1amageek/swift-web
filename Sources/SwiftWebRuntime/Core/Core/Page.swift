@@ -7,11 +7,13 @@ import SwiftHTML
 public protocol Page {
     associatedtype Document: HTMLDocument
 
+    var delivery: PageDelivery { get }
     var cache: CachePolicy { get async throws }
     func resolveDocument() async throws -> Document
 }
 
 public extension Page {
+    var delivery: PageDelivery { .automatic }
     var cache: CachePolicy {
         get async throws {
             EnvironmentValues.current.pageCachePolicy

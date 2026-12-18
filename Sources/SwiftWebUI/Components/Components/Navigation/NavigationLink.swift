@@ -6,6 +6,15 @@ import Foundation
 #endif
 import SwiftHTML
 
+/// A same-site navigation destination whose query follows the current request.
+public struct CurrentPageDestination: Sendable {
+    fileprivate let url: URL
+
+    public static func currentPage(_ destination: URL) -> Self {
+        Self(url: destination)
+    }
+}
+
 public struct NavigationLink<Label: Component>: AttributeComponent {
     private let destination: URL
     private let attributes: [HTMLAttribute]
@@ -25,6 +34,18 @@ public struct NavigationLink<Label: Component>: AttributeComponent {
     ) {
         self.destination = destination
         self.attributes = attributes
+        self.label = label()
+    }
+
+    public init(
+        destination: CurrentPageDestination,
+        _ attributes: HTMLAttribute...,
+        @HTMLBuilder label: () -> Label
+    ) {
+        self.destination = destination.url
+        let value = destination.url.absoluteString
+        let local = value.hasPrefix("/") && !value.hasPrefix("//") && !value.contains("\\")
+        self.attributes = local ? [HTMLAttribute("data-sw-current", "true")] + attributes : attributes
         self.label = label()
     }
 
