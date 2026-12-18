@@ -308,6 +308,88 @@ struct ProfilePage {
 complete page and cannot be nested inside a component. The full contract is in
 [HTML Authoring Model](docs/HTMLAuthoringModel.md).
 
+### Reusing a public page model
+
+> This example requires the current SwiftWeb and SwiftHTML checkouts together.
+> The APIs are unavailable in SwiftWeb 0.17.0 and SwiftHTML 0.19.0.
+
+When several URLs display the same public article, share the article data
+and build the document for each request. Declare `input` and `load(_:)` on
+the page. Add `loadCache` for model reuse and `layout(_:content:)` for a
+common body wrapper. Each is optional.
+
+Here the application's `Articles` store serves one language. It returns the
+title and revision from the same snapshot. Its `currentRevision()` reads the
+active catalog revision and throws if the authority is unreachable.
+
+```swift
+import SwiftHTML
+import SwiftWeb
+
+struct Article: Sendable {
+    let title: String
+    let revision: String
+}
+
+@Page("/articles/:slug")
+struct ArticlePage {
+    struct Params { let slug: String }
+
+    var input: String { params.slug }
+    var cache: CachePolicy {
+        get async throws { .noStore }
+    }
+
+    private static let articles = PageLoadCache<String, Article>(
+        capacity: 32,
+        currentRevision: { try await Articles.currentRevision() },
+        revision: { $0.revision }
+    )
+    var loadCache: PageLoadCache<String, Article> { Self.articles }
+
+    func load(_ slug: String) async throws -> Article {
+        try await Articles.article(slug: slug)
+    }
+
+    func document(_ article: Article) -> some HTMLDocument {
+        PageDocument(title: article.title) {
+            h1 { article.title }
+        }
+    }
+
+    func layout(_ slug: String, content: some Component) -> some Component {
+        main { content }
+    }
+}
+```
+
+| Step | What runs |
+|---|---|
+| Resolve input | `@Page` reads `input` once. Include every value that changes the model, such as locale or reference date. |
+| Find a model | A miss calls `load(_:)` directly. A potential hit checks `currentRevision()`. A changed or missing revision triggers a fresh load. A thrown error propagates. |
+| Compose the page | Both paths run `document(_:)` and the optional layout. Insert `content` exactly once. The original head, attributes and assets stay with the document. |
+| Deliver the response | `Page.cache` controls HTTP caching independently. The example reuses public data even with `.noStore`. |
+
+Keep one cache per data authority across requests. Inputs must be `Equatable`
+and `Sendable`, and models must be `Sendable`. A positive capacity bounds the
+entry count. Entries with a missing or empty model revision are never stored.
+Keep cookies, credentials, personal state and request-specific navigation out
+of the shared model. Existing `document` and `load()` pages need no changes.
+
+### Reusing markup at the edge
+
+For immutable markup, use SwiftHTML's
+[`Component.cache` and `renderer`](https://github.com/1amageek/swift-html/blob/main/README.md#reusing-published-components).
+The document supplies `componentResources`. The host must strip any incoming
+`X-SwiftWeb-Resources` header, advertise only its own matching deployment to
+the renderer, and replace reserved markers before storing or serving HTML.
+An invalid body count or unsatisfied renderer placement fails the HTTP render.
+
+Component modifiers constrain placement within a page. They never dispatch
+individual components remotely. A model hit skips the data loader, a resource
+hit skips that component's content, and a complete document hit at the host
+can skip the page renderer entirely.
+
 ### SwiftWebUI
 
 Add the `SwiftWebUI` product when you want higher-level layout and controls:
