@@ -91,3 +91,13 @@ Report graph, head, projection and serialization durations via Server-Timing
 on opted-in responses. A missing clock is not a zero-duration measurement.
 Verify projection, escaping, resource isolation, browser navigation, real client
 interactions and current page content using the paired Calendar workload.
+
+## Input-bound page delivery
+An input page evaluates its input once. Optional loadCache retains only explicitly
+public, revision-bearing models, bounded per page and isolated by the entire typed
+input. Validate hits against current publication. Reject unavailable revisions.
+Never hold a lock during IO. Legacy pages do not consult this cache. HTTP policy
+remains independent. An optional layout wraps the document body once in the same
+render pass. Preserve head, attributes, style registry, status, headers and browser
+identity. Placement is a constraint, never implicit component RPC. Test revision
+changes, failed validation, distinct inputs, layout cardinality and unchanged routes.

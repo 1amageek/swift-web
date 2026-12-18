@@ -50,18 +50,47 @@ public struct PageMacro: MemberMacro, ExtensionMacro {
         let getCall = routeArguments.isEmpty
             ? "routes.get"
             : "routes.get(\(routeArguments))"
-        let documentResolver = model.hasLoadMethod
-            ? """
+        let members = declaration.memberBlock.members
+        let properties = members.compactMap { $0.decl.as(VariableDeclSyntax.self) }
+            .flatMap { $0.bindings }.compactMap { $0.pattern.as(IdentifierPatternSyntax.self)?.identifier.text }
+        let functions = members.compactMap { $0.decl.as(FunctionDeclSyntax.self) }
+        let takesInput = properties.contains("input") && functions.contains {
+            $0.name.text == "load" && $0.signature.parameterClause.parameters.count == 1
+                && $0.signature.parameterClause.parameters.first?.firstName.text == "_"
+        }
+        let hasLayout = functions.contains {
+            $0.name.text == "layout" && $0.signature.parameterClause.parameters.count == 2
+                && $0.signature.parameterClause.parameters.last?.firstName.text == "content"
+        }
+        let documentResolver: String
+        if takesInput {
+            let loading = properties.contains("loadCache")
+                ? "try await self.loadCache.resolve(requestInput) { value in try await self.load(value) }"
+                : "try await self.load(requestInput)"
+            let composition = hasLayout
+                ? ".layout { body in self.layout(requestInput, content: body) }"
+                : ""
+            documentResolver = """
+              func resolveDocument() async throws -> some SwiftHTML.HTMLDocument {
+                  let requestInput = self.input
+                  let model = \(loading)
+                  return document(model)\(composition)
+              }
+              """
+        } else if model.hasLoadMethod {
+            documentResolver = """
               func resolveDocument() async throws -> some SwiftHTML.HTMLDocument {
                   let model = try await load()
                   return document(model)
               }
               """
-            : """
+        } else {
+            documentResolver = """
               func resolveDocument() async throws -> some SwiftHTML.HTMLDocument {
                   document
               }
               """
+        }
         let basePathLiteral = model.path.map { #""\#($0)""# } ?? #""/""#
         let pageActionRegistrations = model.pageStoredProperties
             .map { "                try await SwiftWeb.PageOwnedActions.registerActions(from: routePage.\($0), in: context, basePath: basePath)" }

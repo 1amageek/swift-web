@@ -187,3 +187,34 @@ and [Actors](Sources/SwiftWebRuntime/Actors/DESIGN.md) own those contracts and
 behavioral gates. Existing Native behavior, domain methods and transport wire
 identities remain compatible. This work does not change the repository's default
 toolchain selector; integration tests explicitly select the matching 6.4.1 tuple.
+
+## Page composition
+Route → input → validated model reuse or one load → document → layout with
+one body slot → existing encoder. Public model lifetime is bounded by the page
+cache owner. Immutable static slots can be materialized by the host at delivery.
+The existing application and browser runtimes own all dynamic descendants.
+
+An input page declares input and load(_:) together. The optional loadCache is a
+PageLoadCache scoped to one public authority. Its owner selects the bounded
+entry count, complete request-independent input, and version authority. A
+model with no revision is never stored. The loader must fetch a consistent
+current snapshot and must never read private state. Request headers, URL
+presentation, credentials, actions and user-specific data belong outside
+this model. A cache hit still evaluates document(_:) and any
+layout(_:content:) using the current request. The HTTP page cache policy
+remains authoritative for the final response.
+
+| State | Owner | Isolation | Expiry |
+| --- | --- | --- | --- |
+| Public model entries | PageLoadCache | Mutex on all targets, synchronous snapshot and insertion | FIFO bound or owner release |
+| Body placement count | Graph builder | Local to the render pass | End of layout |
+| Deployment manifest | Document | Immutable | Deployment change |
+
+Revision validation and loading run outside the mutex. Concurrent loads may
+finish in any order. Each hit validates the snapshot it will return. The
+linearization point for freshness is the authority read. Validation errors
+propagate. The host must strip caller-supplied X-SwiftWeb-Resources and
+negotiate this header only with a matching deployment manifest. It must bind
+each reserved insertion before returning or storing the public response.
+Only a complete HTTP template hit skips page dispatch. There is no component
+RPC, global tree scan or speculative load for unannotated pages.

@@ -11,7 +11,10 @@ extension HTMLDocument {
         let securityContext = request.securityContext
         let developmentHooks = await SwiftWebDevelopmentSupport.shared.currentHooks()
 
+        let manifest = componentResources
+        let edgeDeployment = manifest.flatMap { _ in request.headers[HTTPField.Name("X-SwiftWeb-Resources")!] }
         let options = baseOptions
+            .withResources(manifest, edgeDeployment: edgeDeployment)
             .withClientHandlerClosures(runtime.capturesClientHandlerClosures)
             .withBrowserHydrationMarkers(runtime.emitsBrowserHydrationMarkers)
         let styleRegistry = StyleRegistry()
@@ -28,6 +31,9 @@ extension HTMLDocument {
         }
         let rendered = DocumentRenderTiming.now()
         SwiftWebDiagnostics.emit(artifact.diagnostics)
+        if artifact.diagnostics.contains(where: { $0.code == .invalidPlacement || $0.code == .invalidBodyCount }) {
+            throw Abort(.internalServerError, reason: "Invalid document layout or renderer placement")
+        }
         let nonce = securityContext?.cspNonce
         let documentHTML = SwiftWebHeadAssets.applyDocumentStyle(
             to: artifact.html,
