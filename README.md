@@ -371,7 +371,11 @@ struct ArticlePage {
 
 Keep one cache per data authority across requests. Inputs must be `Equatable`
 and `Sendable`, and models must be `Sendable`. A positive capacity bounds the
-entry count. Entries with a missing or empty model revision are never stored.
+entry count. A validated hit promotes the entry to most recently used. Overlapping
+misses for one input share the active read. Each waiting request checks the
+revision before returning. Cancelling a waiter leaves the read running. Cancelling
+the loader lets waiters retry. Failed reads release their slot. Models without a
+nonempty revision are never stored or returned to other callers.
 Keep cookies, credentials, personal state and request-specific navigation out
 of the shared model. Existing `document` and `load()` pages need no changes.
 

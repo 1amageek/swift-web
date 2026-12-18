@@ -101,3 +101,11 @@ remains independent. An optional layout wraps the document body once in the same
 render pass. Preserve head, attributes, style registry, status, headers and browser
 identity. Placement is a constraint, never implicit component RPC. Test revision
 changes, failed validation, distinct inputs, layout cardinality and unchanged routes.
+
+### Concurrent public loads
+For one owner and complete input, admit one authoritative read at a time.
+A follower validates a shared revision independently. Retain one entry per
+input and evict the least recently validated or inserted entry. A cold leader
+performs no extra probe. Never publish cancelled, failed or unstamped results.
+Waiter cancellation is independent. Release the flight on every exit, allowing
+retry after cancellation, and propagate loader and validation errors.

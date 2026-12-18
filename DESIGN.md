@@ -206,7 +206,7 @@ remains authoritative for the final response.
 
 | State | Owner | Isolation | Expiry |
 | --- | --- | --- | --- |
-| Public model entries | PageLoadCache | Mutex on all targets, synchronous snapshot and insertion | FIFO bound or owner release |
+| Public model entries | PageLoadCache | Mutex on all targets, synchronous selection, promotion and insertion | LRU bound or owner release |
 | Body placement count | Graph builder | Local to the render pass | End of layout |
 | Deployment manifest | Document | Immutable | Deployment change |
 
@@ -218,3 +218,12 @@ negotiate this header only with a matching deployment manifest. It must bind
 each reserved insertion before returning or storing the public response.
 Only a complete HTTP template hit skips page dispatch. There is no component
 RPC, global tree scan or speculative load for unannotated pages.
+
+Concurrent public loads use the same per-owner mutex on native, WASM and
+Embedded. A miss claims the input before awaiting the loader in the original
+request task. Followers register cancellable continuations under the mutex.
+Only the winner of cancellation or completion removes and resumes each waiter,
+outside the lock. The cache retains at most capacity models plus metadata
+proportional to live requests. The owner removes a stale candidate only if
+its identity is unchanged. A waiting request validates the completed public
+snapshot before using it. Unstamped loads are private to the loader.

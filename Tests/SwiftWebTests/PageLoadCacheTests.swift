@@ -80,3 +80,152 @@ extension PageLoadCacheTests {
         #expect(mismatches == 0)
     }
 }
+
+extension PageLoadCacheTests {
+    @Test func promotionAndRevisionReplacementRetainDistinctKeys() async throws {
+        let stamp = Mutex("a")
+        let cache = PageLoadCache<Int, String>(capacity: 2, currentRevision: { stamp.withLock { $0 } }, revision: { $0 })
+        for key in [1, 2, 1, 3] { _ = try await cache.resolve(key) { _ in "a" } }
+        let hot = try await cache.resolve(1) { _ in "evicted" }
+        #expect(hot == "a")
+        stamp.withLock { $0 = "b" }
+        for key in [1, 3, 1] { _ = try await cache.resolve(key) { _ in "b" } }
+        stamp.withLock { $0 = "c" }
+        _ = try await cache.resolve(1) { _ in "c" }
+        stamp.withLock { $0 = "b" }
+        let distinct = try await cache.resolve(3) { _ in "evicted" }
+        #expect(distinct == "b")
+    }
+
+    @Test func overlappingReadsUseOneSlotAndOneLoader() async throws {
+        let reads = Mutex(0)
+        let cache = PageLoadCache<Int, String>(capacity: 2, currentRevision: { "a" }, revision: { $0 })
+        _ = try await cache.resolve(2) { _ in "a" }
+        let gate = ReadGate()
+        let group = (0..<8).map { _ in
+            Task.immediate {
+                try await cache.resolve(1) { _ in
+                    let first = reads.withLock { calls in calls += 1; return calls == 1 }
+                    if first { await gate.block() }
+                    return "a"
+                }
+            }
+        }
+        await gate.awaitRead()
+        await gate.release()
+        for request in group {
+            let value = try await request.value
+            #expect(value == "a")
+        }
+        #expect(reads.withLock { $0 } == 1)
+        let other = try await cache.resolve(2) { _ in "evicted" }
+        #expect(other == "a")
+    }
+}
+
+extension PageLoadCacheTests {
+    private actor ReadGate {
+        private var blocked: CheckedContinuation<Void, Never>?
+        private var listeners: [CheckedContinuation<Void, Never>] = []
+
+        func block() async {
+            await withCheckedContinuation { continuation in
+                blocked = continuation
+                for listener in listeners { listener.resume() }
+                listeners.removeAll()
+            }
+        }
+
+        func awaitRead() async {
+            guard blocked == nil else { return }
+            await withCheckedContinuation { listeners.append($0) }
+        }
+
+        func release() {
+            blocked?.resume()
+            blocked = nil
+        }
+    }
+
+    @Test func cancellationDoesNotWaitForOrCancelTheLeader() async throws {
+        let gate = ReadGate()
+        let cache = PageLoadCache<Int, String>(capacity: 1, currentRevision: { "a" }, revision: { $0 })
+        let leader = Task.immediate { try await cache.resolve(1) { _ in await gate.block(); return "a" } }
+        await gate.awaitRead()
+        let follower = Task.immediate { try await cache.resolve(1) { _ in "unexpected" } }
+        follower.cancel()
+        await #expect(throws: PageLoadError.cancelled) { try await follower.value }
+        let independent = try await cache.resolve(2) { _ in "other" }
+        #expect(independent == "other")
+        await gate.release()
+        let loaded = try await leader.value
+        let cached = try await cache.resolve(1) { _ in "unexpected" }
+        #expect(cached == loaded)
+    }
+
+    @Test func waitersCheckThePublicationAfterAConcurrentRead() async throws {
+        let gate = ReadGate()
+        let cache = PageLoadCache<Int, String>(capacity: 1, currentRevision: { "new" }, revision: { $0 })
+        let first = Task.immediate { try await cache.resolve(1) { _ in await gate.block(); return "old" } }
+        await gate.awaitRead()
+        let next = Task.immediate { try await cache.resolve(1) { _ in "new" } }
+        await gate.release()
+        let old = try await first.value
+        let changed = try await next.value
+        let latest = try await cache.resolve(1) { _ in "unexpected" }
+        #expect(old == "old" && changed == "new" && latest == "new")
+    }
+
+    @Test func cancellationOfTheLeaderAllowsRetryAndUnstampedResultsStayPrivate() async throws {
+        for cancel in [false, true] {
+            let gate = ReadGate()
+            let cache = PageLoadCache<Int, String>(capacity: 1, currentRevision: { "a" },
+                revision: { $0 == "private" ? nil : $0 })
+            let leader = Task.immediate { try await cache.resolve(1) { _ in await gate.block(); return "private" } }
+            await gate.awaitRead()
+            let follower = Task.immediate { try await cache.resolve(1) { _ in "a" } }
+            if cancel { leader.cancel() }
+            await gate.release()
+            if cancel {
+                await #expect(throws: PageLoadError.cancelled) { try await leader.value }
+            } else {
+                let original = try await leader.value
+                #expect(original == "private")
+            }
+            let result = try await follower.value
+            #expect(result == "a")
+        }
+    }
+
+    @Test func failureReleasesTheFlightAndReachesWaiters() async throws {
+        let gate = ReadGate()
+        let cache = PageLoadCache<Int, String>(capacity: 1, currentRevision: { "a" }, revision: { $0 })
+        let leader = Task.immediate { try await cache.resolve(1) { _ in await gate.block(); throw Failure.offline } }
+        await gate.awaitRead()
+        let waiter = Task.immediate { try await cache.resolve(1) { _ in "unexpected" } }
+        await gate.release()
+        await #expect(throws: Failure.offline) { try await leader.value }
+        await #expect(throws: Failure.offline) { try await waiter.value }
+        let fresh = try await cache.resolve(1) { _ in "a" }
+        #expect(fresh == "a")
+    }
+}
+
+extension PageLoadCacheTests {
+    @Test func delayedValidationCannotDiscardANewerEntry() async throws {
+        let gate = ReadGate()
+        let checks = Mutex(0)
+        let cache = PageLoadCache<Int, String>(capacity: 1, currentRevision: {
+            let first = checks.withLock { calls in calls += 1; return calls == 1 }
+            if first { await gate.block() }
+            return "new"
+        }, revision: { $0 })
+        _ = try await cache.resolve(1) { _ in "old" }
+        let delayed = Task { try await cache.resolve(1) { _ in "unexpected" } }
+        await gate.awaitRead()
+        let refreshed = try await cache.resolve(1) { _ in "new" }
+        await gate.release()
+        let result = try await delayed.value
+        #expect(refreshed == "new" && result == "new")
+    }
+}
