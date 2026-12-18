@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.19.0 - 2026-12-18
+
+SwiftWeb 0.19.0 is a source-package developer preview using [SwiftHTML 0.21.0](https://github.com/1amageek/swift-html/releases/tag/0.21.0).
+
+- Enable opt-in, versioned page delivery using typed page inputs and document sharing restrictions. Supported hosts bind current-page links for each request.
+- Coalesce concurrent public model loads and reuse validated entries. HTTP cache policy remains independent.
+- Update the CLI, project templates and examples to the released packages.
+
 ## 0.18.0 - 2026-12-18
 
 SwiftWeb 0.18.0 is a source-package developer preview using [SwiftHTML 0.20.0](https://github.com/1amageek/swift-html/releases/tag/0.20.0).

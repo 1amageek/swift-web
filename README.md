@@ -5,9 +5,9 @@ optional Swift WASM browser runtime. Applications describe routes and complete
 HTML documents in Swift, use SwiftWebUI for higher-level components, and opt
 individual client components into hydration, local state, and browser events.
 
-> SwiftWeb 0.18.0 is a developer preview. Use the pinned Swift 6.4 snapshot
+> SwiftWeb 0.19.0 is a developer preview. Use the pinned Swift 6.4 snapshot
 > or an explicitly supported Swift release with its matching WASM SDK.
-> See [0.18.0](CHANGELOG.md#0180---2026-12-18).
+> See [0.19.0](CHANGELOG.md#0190---2026-12-18).
 
 ## What You Build
 
@@ -48,14 +48,14 @@ See [Toolchain](docs/Toolchain.md) for discovery rules and optional overrides.
 
 ## Quick Start
 
-### Release 0.18.0
+### Release 0.19.0
 
-Install the `sweb` executable from the 0.18.0 release with
+Install the `sweb` executable from the 0.19.0 release with
 [Mint](https://github.com/yonaskolb/Mint):
 
 ```bash
 export PATH="$SWIFT_WEB_TOOLCHAIN_BIN:$PATH"
-mint install 1amageek/swift-web@0.18.0 sweb
+mint install 1amageek/swift-web@0.19.0 sweb
 sweb --help
 ```
 
@@ -84,8 +84,8 @@ let package = Package(
         .library(name: "MyApp", targets: ["MyApp"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/1amageek/swift-web.git", from: "0.18.0"),
-        .package(url: "https://github.com/1amageek/swift-html.git", from: "0.20.0"),
+        .package(url: "https://github.com/1amageek/swift-web.git", from: "0.19.0"),
+        .package(url: "https://github.com/1amageek/swift-html.git", from: "0.21.0"),
     ],
     targets: [
         .target(
@@ -310,7 +310,7 @@ complete page and cannot be nested inside a component. The full contract is in
 
 ### Reusing a public page model
 
-> Available in SwiftWeb 0.18.0 with SwiftHTML 0.20.0.
+> Available in SwiftWeb 0.19.0 with SwiftHTML 0.21.0.
 
 When several URLs display the same public article, share the article data
 and build the document for each request. Declare `input` and `load(_:)` on

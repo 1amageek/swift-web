@@ -148,7 +148,7 @@ let package = Package(
     dependencies: [
         .package(
             url: "https://github.com/1amageek/swift-html.git",
-            revision: "38a256c6e2ab90f15c85f3d62376037c476c6eae"
+            from: "0.21.0"
         ),
         .package(url: "https://github.com/1amageek/JavaScriptKit.git", from: "0.57.3"),
         .package(

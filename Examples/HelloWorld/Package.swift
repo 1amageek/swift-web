@@ -11,8 +11,8 @@ let package = Package(
         .library(name: "HelloWorld", targets: ["HelloWorld"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/1amageek/swift-web.git", from: "0.18.0"),
-        .package(url: "https://github.com/1amageek/swift-html.git", from: "0.20.0"),
+        .package(url: "https://github.com/1amageek/swift-web.git", from: "0.19.0"),
+        .package(url: "https://github.com/1amageek/swift-html.git", from: "0.21.0"),
     ],
     targets: [
         .target(
