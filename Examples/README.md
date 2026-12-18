@@ -13,6 +13,13 @@ and resolve released SwiftWeb and SwiftHTML packages through SwiftPM.
 HelloWorld serves HTML directly. CounterApp also builds a browser runtime
 and needs the matching standard Swift SDK for WebAssembly.
 
+Build the CLI from the repository root and add it to this shell's path.
+
+```bash
+xcrun swift build --product sweb
+export PATH="$(xcrun swift build --show-bin-path):$PATH"
+```
+
 Run either example from the repository root. Use the port printed by
 `sweb dev` if the default port is busy.
 

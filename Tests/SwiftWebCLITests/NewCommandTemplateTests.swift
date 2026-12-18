@@ -147,6 +147,9 @@ final class NewCommandTemplateTests: XCTestCase {
         XCTAssertTrue(package.contains(
             #".package(url: "https://github.com/1amageek/swift-web.git", from: "0.19.0")"#
         ))
+        XCTAssertTrue(package.contains(#"swift-http-server", exact: "0.1.0""#))
+        XCTAssertTrue(package.contains(#"swift-http-api-proposal.git", exact: "0.2.0""#))
+        XCTAssertTrue(package.contains(#"swift-collections.git", exact: "1.6.0""#))
         XCTAssertEqual(project.moduleName, "MyChat")
         XCTAssertEqual(project.kebabName, "my-chat")
     }

@@ -61,7 +61,7 @@ exist.
 
 ## Contracts and Invariants
 Actor client projection uses the explicitly selected `SWIFT_WEB_WASM_SDK`, or
-the runtime profile's default when absent. The selected SDK must match that
+the SDK for the resolved host release and runtime profile when absent. The selected SDK must match that
 profile and its compiler. Preparation and the subsequent build cannot select
 different toolchain tuples silently; the WasmBuild module owns tuple validation.
 

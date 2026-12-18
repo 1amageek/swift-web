@@ -3,7 +3,7 @@
 HelloWorld is the minimal SwiftWeb example. It mounts a single page at `/` and renders a static SwiftWebUI view.
 
 This project uses released SwiftWeb and SwiftHTML packages and the generated
-CLI host. To run a native server directly in Xcode, see the
+CLI host. Xcode with Swift 6.4 is sufficient for this sample. To run a native server directly in Xcode, see the
 [quick start](../../README.md#quick-start).
 
 ## Structure

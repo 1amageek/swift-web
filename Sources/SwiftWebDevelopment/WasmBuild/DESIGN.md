@@ -46,7 +46,7 @@ runtime profile + optional SDK name
 |---|---|---|
 | Default | Swift 6.4 development snapshot `2026-08-14-a` | Matching standard or Embedded SDK |
 | Explicit release | Official Swift 6.4.0 release | Matching `swift-6.4.0-RELEASE` standard or Embedded SDK |
-| Explicit patch release | Official Swift 6.4.1 release | Matching `swift-6.4.1-RELEASE` standard or Embedded SDK |
+| Patch release | Swift 6.4.x release from Xcode or Swift.org | Matching patch release standard or Embedded SDK |
 
 - The default snapshot remains unchanged; an explicit override selects the
   official release without modifying Swiftly's configured default.

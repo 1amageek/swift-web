@@ -497,17 +497,15 @@ bundle resolution, ownership, and production behavior.
 
 ### Using the optional CLI
 
-In SwiftWeb 0.19.0, `sweb new` and `sweb dev` check the host compiler even
-for a server-only project. Supported releases are Swift 6.4.0 and the
-Swift.org 6.4.1 toolchain. If the CLI rejects Xcode 27.2's Swift 6.4.2,
-use the [native quick start](#quick-start) or select a
-[compatible compiler and SDK](docs/Toolchain.md#optional-overrides).
-
-With a compatible compiler selected, install the CLI using
-[Mint](https://github.com/yonaskolb/Mint) and create a separate project.
+The CLI in this checkout accepts the Swift 6.4 release bundled with Xcode,
+including Xcode 27.2's Swift 6.4.2. Build it from the repository root to
+use the updated compiler detection. The default template serves HTML
+without a WebAssembly SDK.
 
 ```bash
-mint install 1amageek/swift-web@0.19.0 sweb
+xcrun swift build --product sweb
+export PATH="$(xcrun swift build --show-bin-path):$PATH"
+cd ..
 sweb new Starter --output .
 cd Starter
 sweb dev

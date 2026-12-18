@@ -13,6 +13,10 @@ let package = Package(
     dependencies: [
         .package(url: "https://github.com/1amageek/swift-web.git", from: "0.19.0"),
         .package(url: "https://github.com/1amageek/swift-html.git", from: "0.21.0"),
+        // Keep the server dependencies compatible with macOS 26.2.
+        .package(url: "https://github.com/swift-server/swift-http-server", exact: "0.1.0"),
+        .package(url: "https://github.com/apple/swift-http-api-proposal.git", exact: "0.2.0"),
+        .package(url: "https://github.com/apple/swift-collections.git", exact: "1.6.0"),
     ],
     targets: [
         .target(

@@ -16,6 +16,18 @@
           "compilerTargetAliases" : [
             {
               "targetIdentifier" : "$s10CounterApp0A7ServiceC12currentValueSiyYaKFTE",
+              "toolchainFingerprint" : "swiftc-6ae2c29fa541e3c1b986a4e240444182"
+            },
+            {
+              "targetIdentifier" : "$s10CounterApp0A7ServiceC12currentValueSiyYaKFTE",
+              "toolchainFingerprint" : "swiftc-869ca7c2d5e819402957b5336627daa5"
+            },
+            {
+              "targetIdentifier" : "$s10CounterApp0A7ServiceC12currentValueSiyYaKFTE",
+              "toolchainFingerprint" : "swiftc-b795c4d5941d2c3d3119360b5c7b4ff2"
+            },
+            {
+              "targetIdentifier" : "$s10CounterApp0A7ServiceC12currentValueSiyYaKFTE",
               "toolchainFingerprint" : "swiftc-d2d377a9b66c040c0cb1cfbd1250d9e3"
             }
           ],
@@ -32,6 +44,18 @@
           "compilerTargetAliases" : [
             {
               "targetIdentifier" : "$s10CounterApp0A7ServiceC9decrementSiyYaKFTE",
+              "toolchainFingerprint" : "swiftc-6ae2c29fa541e3c1b986a4e240444182"
+            },
+            {
+              "targetIdentifier" : "$s10CounterApp0A7ServiceC9decrementSiyYaKFTE",
+              "toolchainFingerprint" : "swiftc-869ca7c2d5e819402957b5336627daa5"
+            },
+            {
+              "targetIdentifier" : "$s10CounterApp0A7ServiceC9decrementSiyYaKFTE",
+              "toolchainFingerprint" : "swiftc-b795c4d5941d2c3d3119360b5c7b4ff2"
+            },
+            {
+              "targetIdentifier" : "$s10CounterApp0A7ServiceC9decrementSiyYaKFTE",
               "toolchainFingerprint" : "swiftc-d2d377a9b66c040c0cb1cfbd1250d9e3"
             }
           ],
@@ -46,6 +70,18 @@
         {
           "canonicalSignature" : "increment()->Int:async:throws",
           "compilerTargetAliases" : [
+            {
+              "targetIdentifier" : "$s10CounterApp0A7ServiceC9incrementSiyYaKFTE",
+              "toolchainFingerprint" : "swiftc-6ae2c29fa541e3c1b986a4e240444182"
+            },
+            {
+              "targetIdentifier" : "$s10CounterApp0A7ServiceC9incrementSiyYaKFTE",
+              "toolchainFingerprint" : "swiftc-869ca7c2d5e819402957b5336627daa5"
+            },
+            {
+              "targetIdentifier" : "$s10CounterApp0A7ServiceC9incrementSiyYaKFTE",
+              "toolchainFingerprint" : "swiftc-b795c4d5941d2c3d3119360b5c7b4ff2"
+            },
             {
               "targetIdentifier" : "$s10CounterApp0A7ServiceC9incrementSiyYaKFTE",
               "toolchainFingerprint" : "swiftc-d2d377a9b66c040c0cb1cfbd1250d9e3"

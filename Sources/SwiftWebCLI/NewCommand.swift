@@ -279,6 +279,10 @@ struct TemplateProject {
             dependencies: [
                 \(SwiftWebPackageReference.packageDependencyDeclaration),
                 .package(url: "https://github.com/1amageek/swift-html.git", from: "0.21.0"),
+                // Keep the server dependencies compatible with macOS 26.2.
+                .package(url: "https://github.com/swift-server/swift-http-server", exact: "0.1.0"),
+                .package(url: "https://github.com/apple/swift-http-api-proposal.git", exact: "0.2.0"),
+                .package(url: "https://github.com/apple/swift-collections.git", exact: "1.6.0"),
         \(adapterPackageDependencyLine)
             ],
             targets: [
@@ -351,11 +355,11 @@ struct TemplateProject {
     private var templateSummary: String {
         switch template {
         case .minimal:
-            ""
+            "Xcode with Swift 6.4 is sufficient for this server-rendered page."
         case .aiChat:
             """
 
-            This app was generated with `--ai`. It includes a chat-first UI and a client-side composer. Connect `ChatPanel` to a server action or distributed actor when you add a provider.
+            The `--ai` template includes a client-side composer. Install the standard Swift SDK for WebAssembly matching your Swift 6.4 patch release. Connect `ChatPanel` to a server action or distributed actor when you add a provider.
             """
         }
     }

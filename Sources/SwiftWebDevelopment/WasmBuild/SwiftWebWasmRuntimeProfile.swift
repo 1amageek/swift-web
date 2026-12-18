@@ -21,15 +21,10 @@ public enum SwiftWebWasmRuntimeProfile: String, Sendable, Equatable {
     }
 
     public func supports(swiftSDKName: String) -> Bool {
-        switch self {
-        case .standard:
-            swiftSDKName == SwiftWebWasmToolchain.defaultSwiftSDKName
-                || swiftSDKName == SwiftWebWasmToolchain.releaseSwiftSDKName
-                || swiftSDKName == SwiftWebWasmToolchain.patchReleaseSwiftSDKName
-        case .embedded:
-            swiftSDKName == SwiftWebWasmToolchain.defaultEmbeddedSwiftSDKName
-                || swiftSDKName == SwiftWebWasmToolchain.releaseEmbeddedSwiftSDKName
-                || swiftSDKName == SwiftWebWasmToolchain.patchReleaseEmbeddedSwiftSDKName
-        }
+        if swiftSDKName == defaultSwiftSDKName { return true }
+        guard let match = swiftSDKName.wholeMatch(
+            of: /swift-6\.4\.(?:0|[1-9][0-9]*)-RELEASE_wasm(-embedded)?/
+        ) else { return false }
+        return (match.1 != nil) == (self == .embedded)
     }
 }

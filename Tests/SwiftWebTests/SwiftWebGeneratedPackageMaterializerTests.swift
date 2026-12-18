@@ -11,6 +11,23 @@ import SwiftWebDevelopmentHooks
 
 @Suite
 struct SwiftWebGeneratedPackageMaterializerTests {
+  #if os(macOS)
+  @Test
+  func nativeCompilerProbeLoadsTheMacOSStandardLibrary() throws {
+    let host = try SwiftWebHostSwiftToolchain.resolve(
+      configuration: SwiftWebDevRuntimeConfiguration(packageDirectory: FileManager.default.temporaryDirectory)
+    )
+    let arguments = try host.nativeProbeArguments()
+    let environment = try ActorCompilerTargetEnvironmentResolver.resolve(
+      swiftCompiler: host.swiftCompilerURL,
+      compilerArguments: arguments,
+      availableModules: []
+    )
+    #expect(environment.atomicBitWidths.contains(32))
+    #expect(environment.pointerBitWidth == 64)
+  }
+  #endif
+
   @Test
   func packageNameAllowsACommentBeforeTheNameArgument() throws {
     let packageDirectory = FileManager.default.temporaryDirectory

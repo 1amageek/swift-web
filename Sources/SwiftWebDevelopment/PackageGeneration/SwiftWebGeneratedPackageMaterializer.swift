@@ -124,6 +124,7 @@ public struct SwiftWebGeneratedPackageMaterializer: Sendable {
       )
       let nativeTargetEnvironment = try ActorCompilerTargetEnvironmentResolver.resolve(
         swiftCompiler: toolchain.swiftCompilerURL,
+        compilerArguments: try toolchain.nativeProbeArguments(),
         availableModules: SwiftWebActorProjection.generatedTargetModules(for: .nativeHost)
       )
       let nativeTargetGraph = try SwiftWebEvaluatedPackageTargetGraphLoader.load(
@@ -477,13 +478,10 @@ public struct SwiftWebGeneratedPackageMaterializer: Sendable {
       case .embedded:
         clientActorProfile = .embeddedClient
       }
-      let selectedSDKName = ProcessInfo.processInfo.environment["SWIFT_WEB_WASM_SDK"]
-        ?? wasmRuntimeProfile.defaultSwiftSDKName
-      guard wasmRuntimeProfile.supports(swiftSDKName: selectedSDKName) else {
-        throw SwiftWebWasmBuildError.unsupportedSwiftSDKName(
-          expected: [wasmRuntimeProfile.defaultSwiftSDKName], actual: selectedSDKName
-        )
-      }
+      let selectedSDKName = try SwiftWebPinnedToolchain.sdkName(
+        for: wasmRuntimeProfile, host: toolchain.swiftExecutableURL,
+        override: ProcessInfo.processInfo.environment["SWIFT_WEB_WASM_SDK"]
+      )
       let wasmToolchain = try SwiftWebWasmToolchain.resolve(sdkName: selectedSDKName)
       let wasmSDKCompilerConfiguration =
         try SwiftWebWasmSDKCompilerConfiguration.resolve(

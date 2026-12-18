@@ -9,7 +9,7 @@ let swiftWebSwiftSettings: [SwiftSetting] = [
     .define("SWIFTWEB_LEGACY_ACTORS", .when(traits: ["LegacyActors"])),
 ]
 
-// Host and WASM builds use the same pinned Swift 6.4 development snapshot.
+// Host and WASM builds use matching Swift 6.4 compilers and SDKs.
 // This manifest still branches at evaluation time to keep host-only HTTP
 // dependencies and macro tooling out of generated browser WASM graphs.
 // Platform conditions only affect builds after dependency resolution, so they

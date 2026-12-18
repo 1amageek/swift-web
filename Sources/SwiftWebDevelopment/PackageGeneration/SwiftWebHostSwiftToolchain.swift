@@ -10,6 +10,27 @@ package struct SwiftWebHostSwiftToolchain: Sendable {
     binDirectory.appendingPathComponent("swiftc").standardizedFileURL
   }
 
+  // A direct swiftc invocation bypasses xcrun's SDK selection on macOS.
+  package func nativeProbeArguments() throws -> [String] {
+    #if os(macOS)
+    let process = Process()
+    let output = Pipe()
+    process.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
+    process.arguments = ["--sdk", "macosx", "--show-sdk-path"]
+    process.standardOutput = output
+    try process.run()
+    let data = output.fileHandleForReading.readDataToEndOfFile()
+    process.waitUntilExit()
+    let path = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+    guard process.terminationStatus == 0, !path.isEmpty else {
+      throw SwiftWebHostToolchainError.hostSDKUnavailable(status: process.terminationStatus)
+    }
+    return ["-sdk", path]
+    #else
+    return []
+    #endif
+  }
+
   package static func resolve(
     configuration: SwiftWebDevRuntimeConfiguration,
     environment: [String: String] = ProcessInfo.processInfo.environment

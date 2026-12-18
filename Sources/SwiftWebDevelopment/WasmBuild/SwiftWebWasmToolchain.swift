@@ -30,17 +30,12 @@ public struct SwiftWebWasmToolchain: Sendable {
         homeDirectory: URL? = nil,
         fileManager: FileManager = .default
     ) throws -> SwiftWebWasmToolchain {
-        let supportedSDKNames = [
-            defaultSwiftSDKName,
-            defaultEmbeddedSwiftSDKName,
-            releaseSwiftSDKName,
-            releaseEmbeddedSwiftSDKName,
-            patchReleaseSwiftSDKName,
-            patchReleaseEmbeddedSwiftSDKName,
-        ]
-        guard supportedSDKNames.contains(sdkName) else {
+        guard SwiftWebWasmRuntimeProfile.standard.supports(swiftSDKName: sdkName)
+            || SwiftWebWasmRuntimeProfile.embedded.supports(swiftSDKName: sdkName)
+        else {
             throw SwiftWebWasmBuildError.unsupportedSwiftSDKName(
-                expected: supportedSDKNames,
+                expected: [defaultSwiftSDKName, defaultEmbeddedSwiftSDKName,
+                           "swift-6.4.x-RELEASE_wasm", "swift-6.4.x-RELEASE_wasm-embedded"],
                 actual: sdkName
             )
         }

@@ -117,3 +117,11 @@ the result within a build. Only an explicitly matched host plan may share it.
 Render once with the same input used for loading. The graph may veto reuse.
 Unknown bindings and missing version evidence preclude sharing. HTTP cache
 directives and projection lifetime remain independent.
+
+# Application setup with Xcode
+
+A fresh minimal project and HelloWorld must serve HTML through `sweb dev`
+using the Swift 6.4 release in Xcode without a browser SDK. CounterApp must
+hydrate and update a remote counter with the matching standard WebAssembly
+SDK. A different patch, profile, or unrecognized development compiler must
+fail before a browser build. See [toolchain selection](docs/Toolchain.md).

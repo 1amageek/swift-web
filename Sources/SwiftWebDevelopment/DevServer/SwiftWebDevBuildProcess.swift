@@ -12,10 +12,11 @@ struct SwiftWebDevBuildProcess: Sendable {
   func buildWasmRuntime(
     _ runtime: SwiftWebGeneratedWasmRuntime
   ) async throws -> ClientRuntimeHMRManifest {
-    let sdkName = wasmSwiftSDK
-    guard !sdkName.contains("embedded") else {
-      throw SwiftWebDevRuntimeError.unsupportedWasmSDK(sdkName)
-    }
+    let host = try SwiftWebHostSwiftToolchain.resolve(configuration: configuration)
+    let sdkName = try SwiftWebPinnedToolchain.sdkName(
+      for: .standard, host: host.swiftExecutableURL,
+      override: ProcessInfo.processInfo.environment["SWIFT_WEB_WASM_SDK"]
+    )
     let toolchain = try SwiftWebWasmToolchain.resolve(sdkName: sdkName)
     let artifactProcessingOptions = SwiftWebWasmArtifactProcessor.Options.development()
     let packageDirectory = runtime.packageDirectory
@@ -399,11 +400,6 @@ struct SwiftWebDevBuildProcess: Sendable {
       return
     }
     FileHandle.standardError.write(data)
-  }
-
-  private var wasmSwiftSDK: String {
-    ProcessInfo.processInfo.environment["SWIFT_WEB_WASM_SDK"]
-      ?? SwiftWebWasmToolchain.defaultSwiftSDKName
   }
 
   private var wasmScratchDirectory: URL? {

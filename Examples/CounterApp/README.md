@@ -79,7 +79,11 @@ uses two native hosts and a real browser to verify that separate boundary.
 
 Set up the [CLI](../../README.md#using-the-optional-cli) and the matching
 [standard Swift SDK for WebAssembly](../../docs/Toolchain.md#version-contract)
-for the browser counter. Run this command in `Examples/CounterApp`.
+for the browser counter. Check `xcrun swift --version` and `xcrun swift sdk list`
+before starting. The CLI derives the SDK name from the host compiler.
+For a machine with multiple compilers, see [selecting a release](../../docs/Toolchain.md#selecting-a-release-for-counterapp).
+
+Run this command in `Examples/CounterApp`.
 
 ```bash
 sweb dev

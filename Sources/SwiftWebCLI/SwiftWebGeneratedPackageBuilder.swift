@@ -12,8 +12,6 @@ struct SwiftWebGeneratedPackageBuilder {
   let wasmRuntimeProfile: SwiftWebWasmRuntimeProfile
 
   func run() async throws {
-    let resolvedSwiftSDK = try resolvedSwiftSDKName()
-    let wasmToolchain = try resolvedWasmToolchain(swiftSDK: resolvedSwiftSDK)
     let generatedPackage = try SwiftWebGeneratedPackageMaterializer(
       appPackageDirectory: packageDirectory,
       serverProductName: product ?? "app-server",
@@ -25,6 +23,8 @@ struct SwiftWebGeneratedPackageBuilder {
       return
     }
     let wasmRuntime = try resolvedWasmRuntime(productName: productName, from: generatedPackage)
+    let wasmToolchain = try resolvedWasmToolchain()
+    let resolvedSwiftSDK = wasmToolchain?.sdkName ?? swiftSDK
     let buildPackageDirectory =
       buildsWasmRuntime
       ? generatedPackage.wasmPackageDirectory
@@ -130,31 +130,14 @@ struct SwiftWebGeneratedPackageBuilder {
       .standardizedFileURL
   }
 
-  private func resolvedSwiftSDKName() throws -> String? {
-    if buildsWasmRuntime {
-      let baseSDK =
-        swiftSDK
-        ?? ProcessInfo.processInfo.environment["SWIFT_WEB_WASM_SDK"]
-        ?? wasmRuntimeProfile.defaultSwiftSDKName
-      guard wasmRuntimeProfile.supports(swiftSDKName: baseSDK) else {
-        throw CLIError(
-          message:
-            "Swift SDK \(baseSDK) does not match the \(wasmRuntimeProfile.rawValue) WASM runtime profile.",
-          exitCode: 64
-        )
-      }
-      return baseSDK
-    }
-    return swiftSDK
-  }
-
-  private func resolvedWasmToolchain(swiftSDK: String?) throws -> SwiftWebWasmToolchain? {
-    guard buildsWasmRuntime else {
-      return nil
-    }
-    return try SwiftWebWasmToolchain.resolve(
-      sdkName: swiftSDK ?? wasmRuntimeProfile.defaultSwiftSDKName
+  private func resolvedWasmToolchain() throws -> SwiftWebWasmToolchain? {
+    guard buildsWasmRuntime else { return nil }
+    let host = try SwiftBuildInvocation.host(packageDirectory: packageDirectory)
+    let sdk = try SwiftWebPinnedToolchain.sdkName(
+      for: wasmRuntimeProfile, host: host.executableURL,
+      override: swiftSDK ?? ProcessInfo.processInfo.environment["SWIFT_WEB_WASM_SDK"]
     )
+    return try SwiftWebWasmToolchain.resolve(sdkName: sdk)
   }
 
   private func runProcess(

@@ -1,72 +1,37 @@
 # Toolchain
 
-SwiftWeb keeps its existing Swift 6.4 snapshot as the default and also accepts
-the official Swift 6.4.0 or 6.4.1 release when explicitly selected. The compiler, SDK,
-linker, and generated package layout are one versioned contract; never mix the
-two tuples.
-
 ## Version Contract
 
-| Item | Required value |
-|---|---|
-| Selection | Host compiler | Standard WASM SDK | Embedded WASM SDK |
-|---|---|---|---|
-| Default | `swift-6.4.x-DEVELOPMENT-SNAPSHOT-2026-08-14-a` (`424cae54c1a10da`) | `swift-6.4.x-DEVELOPMENT-SNAPSHOT-2026-08-14-a_wasm` | `swift-6.4.x-DEVELOPMENT-SNAPSHOT-2026-08-14-a_wasm-embedded` |
-| Explicit release | Official Swift 6.4.0 (`Apple Swift version 6.4`) | `swift-6.4.0-RELEASE_wasm` | `swift-6.4.0-RELEASE_wasm-embedded` |
-| Explicit patch release | Official Swift 6.4.1 (`swift-6.4.1-RELEASE`) | `swift-6.4.1-RELEASE_wasm` | `swift-6.4.1-RELEASE_wasm-embedded` |
+For a server-only project, install Xcode with Swift 6.4 and run
+`xcrun swift --version`. The CLI uses the active macOS SDK for native
+compiler probes. HelloWorld and the default `sweb new` template need no
+WebAssembly tools.
 
-`Package.swift` uses tools version `6.4`. `.swift-version` and automatic
-discovery keep the existing snapshot default. An explicit release build passes
-the Xcode Swift executable and matching SDK through `SWIFT_WEB_HOST_SWIFT` and
-`SWIFT_WEB_WASM_SDK`; it does not change the Swiftly default.
+For a browser component, install the [Swift SDK for WebAssembly](https://www.swift.org/documentation/articles/wasm-getting-started.html)
+for the **same release** as the host compiler. Check the identifiers with
+`xcrun swift sdk list`. The CLI selects the SDK from the host version and
+runtime profile when preparing and building the app.
 
-Embedded WASM is installed for capability validation. SwiftWeb's public browser
-runtime uses the standard WASM SDK only.
+| Host compiler | Standard SDK | Embedded SDK |
+|---|---|---|
+| Swift 6.4 (reported without a patch) | `swift-6.4.0-RELEASE_wasm` | `swift-6.4.0-RELEASE_wasm-embedded` |
+| Swift 6.4.x release, where x is the patch number | `swift-6.4.x-RELEASE_wasm` | `swift-6.4.x-RELEASE_wasm-embedded` |
+| Pinned development snapshot (`424cae54c1a10da`) | `swift-6.4.x-DEVELOPMENT-SNAPSHOT-2026-08-14-a_wasm` | `swift-6.4.x-DEVELOPMENT-SNAPSHOT-2026-08-14-a_wasm-embedded` |
 
-## Generated Embedded verification
-
-SwiftHTML 0.16.1 fixes the former Debug `StateStore.install` Optional SIL
-verifier failure without changing `Optional<String>` state or invalidation
-semantics. Its Native, Standard-WASM, and Embedded-WASM owner probes retain the
-common Mutex contract on this pinned snapshot.
-
-SwiftWeb 0.13.0 separately retains Debug Standard/Embedded Chromium execution
-of the controlled Actor HTTP transport ABI and a production-generated Embedded
-page-worker running through local workerd to a Native Actor. These prove their
-specific ownership, failure, cancellation, deadline, and shutdown boundaries;
-they are not a full Embedded browser gate, release-profile gate, or deployment.
-See the [package verification matrix](../DESIGN.md#verification-and-change-impact)
-and [ClientRuntime evidence](../Sources/SwiftWebBrowser/ClientRuntime/DESIGN.md#verification-and-change-impact).
-
-```text
-Default: 2026-08-14 snapshot -> host + standard/Embedded SDKs
-Explicit: Swift 6.4.0 release -> host + matching standard/Embedded SDKs
-Explicit: Swift 6.4.1 release -> host + matching standard/Embedded SDKs
-                                      |
-                                      v
-                           generated SwiftPM package
-                                      |
-                                      v
-                                browser .wasm
-```
+For example, Swift 6.4.1 uses `swift-6.4.1-RELEASE_wasm` for CounterApp.
+If the matching SDK or linker is unavailable, select a complete release
+toolchain with its own SDK. A different patch or profile fails validation.
 
 ## Automatic discovery
 
-The default path selects the pinned snapshot and matching SDK. No environment
-overrides are needed when that toolchain is installed at the standard location.
+After explicit overrides, `sweb` checks the pinned snapshot under
+`~/Library/Developer/Toolchains`, then `xcrun`, then `PATH`. The repository's
+`.swift-version` selects that snapshot for Swiftly users. Use
+`xcrun swift build --product sweb` to build with the active Xcode selection.
 
-```text
-sweb -> default snapshot compiler in ~/Library/Developer/Toolchains
-     -> matching WASM SDK (default identifier above)
-```
-
-Host compiler discovery checks the pinned user-toolchain directory, then
-`xcrun`, then `PATH`, validating the selected compiler. WASM discovery checks
-the selected toolchain directory, then the matching SDK's bundled toolchain;
-both `swift` and `wasm-ld` must be available.
-
-`.swift-version` selects the compiler through Swiftly; it does not install the
-WASM SDK. To inspect your installation, use `swift --version` and `swift sdk list`.
+For WebAssembly, the CLI checks the matching toolchain directory and then
+the SDK bundle for both `swift` and `wasm-ld`. The development server uses
+the standard profile. Select Embedded explicitly for a supported build.
 
 ## Optional overrides
 
@@ -79,33 +44,21 @@ cannot find. These settings are not part of the normal startup procedure.
 | `SWIFT_WEB_HOST_TOOLCHAIN_BIN` | Host toolchain directory, when no executable override is set |
 | `SWIFT_WEB_WASM_SWIFT` | WASM Swift executable, with `wasm-ld` in the same directory |
 | `SWIFT_WEB_WASM_TOOLCHAIN_BIN` | WASM toolchain directory, when no executable override is set |
-| `SWIFT_WEB_WASM_SDK` | Supported matching SDK identifier; defaults to the pinned standard SDK |
+| `SWIFT_WEB_WASM_SDK` | Supported matching SDK identifier; defaults to the host release and selected profile |
 
 Use real toolchain paths for overrides. A Swiftly shim directory does not contain
 `wasm-ld`. Explicit invalid overrides fail rather than falling back silently.
 
-## Explicit Swift 6.4.0 Release
+## Selecting a release for CounterApp
 
-Install the official matching SDK using the checksum published by Swift.org:
-
-```bash
-"$(xcrun --toolchain xcode --find swift)" sdk install \
-  https://download.swift.org/swift-6.4.0-release/wasm-sdk/swift-6.4.0-RELEASE/swift-6.4.0-RELEASE_wasm.artifactbundle.tar.gz \
-  --checksum f07b7be3c586d92d7a07051fc6d303b87ebea67eadc40640ba59d5a8b79aa86d
-```
-
-The artifact supplies both the standard and Embedded SDKs. To build with the
-official Xcode compiler without changing the Swiftly default:
+When several toolchains are installed, explicitly select the compiler from
+the same release as the installed SDK. For Swift 6.4.1 on macOS, run the
+following from `Examples/CounterApp` with the updated CLI on your path.
 
 ```bash
-XCODE_SWIFT="$(xcrun --toolchain xcode --find swift)"
-SWIFT_WEB_HOST_SWIFT="$XCODE_SWIFT" \
-SWIFT_WEB_WASM_SDK=swift-6.4.0-RELEASE_wasm \
-  "$XCODE_SWIFT" run sweb dev --package-path /path/to/application
+SWIFT_WEB_HOST_SWIFT="$HOME/Library/Developer/Toolchains/swift-6.4.1-RELEASE.xctoolchain/usr/bin/swift" \
+  sweb dev
 ```
-
-`swift sdk list` reports the installed SDK identifiers. Use
-`swift-6.4.0-RELEASE_wasm-embedded` only with the Embedded runtime profile.
 
 ## Validation
 

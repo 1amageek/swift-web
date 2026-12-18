@@ -4,6 +4,49 @@ import Testing
 
 @Suite
 struct SwiftWebWasmToolchainTests {
+    @Test(arguments: [
+        ("swift-driver version: 1.168.6 Apple Swift version 6.4.2 (swiftlang-6.4.2.1.9 clang-2100.4.1.1)", "6.4.2"),
+        ("Apple Swift version 6.4.3 (swift-6.4.3-RELEASE)", "6.4.3"),
+        ("Swift version 6.4 (swift-6.4-RELEASE)", "6.4.0"),
+    ])
+    func hostReleaseSelectsMatchingBrowserSDK(output: String, release: String) throws {
+        let root = try temporaryDirectory()
+        defer { removeTemporaryDirectory(root) }
+        let swift = try writeExecutable(output: output, at: root.appendingPathComponent("swift"))
+        try SwiftWebPinnedToolchain.validate(swiftExecutableURL: swift)
+        for profile in [SwiftWebWasmRuntimeProfile.standard, .embedded] {
+            let expected = "swift-\(release)-RELEASE_wasm" + (profile == .embedded ? "-embedded" : "")
+            let sdk = try SwiftWebPinnedToolchain.sdkName(for: profile, host: swift, override: nil)
+            #expect(sdk == expected)
+            #expect(profile.supports(swiftSDKName: sdk))
+            try SwiftWebPinnedToolchain.validate(swiftExecutableURL: swift, matchingSDKName: sdk)
+            #expect(throws: SwiftWebWasmBuildError.self) {
+                try SwiftWebPinnedToolchain.sdkName(for: profile, host: swift, override: "swift-6.4.1-RELEASE_wasm")
+            }
+        }
+        #expect(throws: SwiftWebWasmBuildError.self) {
+            try SwiftWebPinnedToolchain.sdkName(
+                for: .standard, host: swift, override: "swift-\(release)-RELEASE_wasm-embedded"
+            )
+        }
+    }
+
+    @Test(arguments: [
+        "Swift version 6.4.2-dev (swift-6.4.2-RELEASE)",
+        "Swift version 6.4.2 (swift-6.4.3-RELEASE)",
+        "Apple Swift version 6.4.2 (swiftlang-6.4.20.1.9 clang-2100.4.1.1)",
+        "Swift version 6.40 (swift-6.40-RELEASE)",
+        "Swift version 6.3.1 (swift-6.3.1-RELEASE)",
+    ])
+    func rejectsInconsistentOrUnsupportedHost(output: String) throws {
+        let root = try temporaryDirectory()
+        defer { removeTemporaryDirectory(root) }
+        let swift = try writeExecutable(output: output, at: root.appendingPathComponent("swift"))
+        #expect(throws: SwiftWebWasmBuildError.self) {
+            try SwiftWebPinnedToolchain.validate(swiftExecutableURL: swift)
+        }
+    }
+
     @Test
     func officialPatchReleaseRequiresItsExactSDK() throws {
         let root = try temporaryDirectory()
