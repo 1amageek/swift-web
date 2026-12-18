@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.18.0 - 2026-12-18
+
+SwiftWeb 0.18.0 is a source-package developer preview using [SwiftHTML 0.20.0](https://github.com/1amageek/swift-html/releases/tag/0.20.0).
+
+- Declare typed page inputs and an optional layout with a single content slot.
+- Reuse public page models by input and publication revision with `loadCache`. Each request still builds its own document. HTTP caching remains independent.
+- Update CLI templates and examples to use the released dependencies.
+
 ## 0.17.0 - 2026-12-16
 
 SwiftWeb 0.17.0 is a source-package developer preview using [SwiftHTML 0.19.0](https://github.com/1amageek/swift-html/releases/tag/0.19.0).

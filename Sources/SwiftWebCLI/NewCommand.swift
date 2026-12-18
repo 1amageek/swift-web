@@ -278,7 +278,7 @@ struct TemplateProject {
             ],
             dependencies: [
                 \(SwiftWebPackageReference.packageDependencyDeclaration),
-                .package(url: "https://github.com/1amageek/swift-html.git", from: "0.19.0"),
+                .package(url: "https://github.com/1amageek/swift-html.git", from: "0.20.0"),
         \(adapterPackageDependencyLine)
             ],
             targets: [
