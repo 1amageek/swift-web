@@ -193,6 +193,20 @@ package enum SwiftWebWasmRuntimeHostScript {
         this.publishStatus(false, "starting");
         this.publishStatus(false, "fetchingManifest");
         this.manifest = this.descriptor.manifest || await this.fetchJSON(this.configuration.manifestPath);
+        const components = this.manifest.components || [];
+        if (this.manifest.bundles?.length === 1 && components.length > 0 &&
+            components.every(component => component.loadPolicy === "interaction") &&
+            !document.documentElement.hasAttribute("data-swiftweb-activate")) {
+          await new Promise(resolve => {
+            const events = ["pointerdown", "keydown", "click", "swiftweb:activate"];
+            const activate = () => {
+              for (const name of events) window.removeEventListener(name, activate, true);
+              resolve();
+            };
+            for (const name of events) window.addEventListener(name, activate, true);
+            this.publishStatus(false, "waitingForInteraction");
+          });
+        }
         this.publishStatus(false, "loadingInitialBundles");
         await this.loadInitialBundles();
         this.primaryBundleID = this.selectPrimaryBundleID();
@@ -798,6 +812,10 @@ package enum SwiftWebWasmRuntimeHostScript {
         this.coalescedInputEvents.clear();
         this.publishStatus(false, "failed");
         this.recordFailure(error);
+        if (this.bootstrappedBundleIDs.size === 0) {
+          console.error("SwiftWeb startup failed before hydration", error);
+          return;
+        }
         console.error("SwiftWeb document requires rebootstrap", error);
         try {
           if (sessionStorage.getItem(this.recoveryKey) !== null) return;
@@ -815,8 +833,15 @@ package enum SwiftWebWasmRuntimeHostScript {
         if (!tag && !digest) return instantiate(await fetch(asset.path, { credentials: "same-origin" }));
         if (digest && !/^[0-9a-f]{64}$/.test(digest)) throw new Error("Invalid SwiftWeb SHA-256");
         const matches = response => response?.status === 200 &&
-          (!tag || response.headers.get("etag") === tag) &&
+          (!tag || response.headers.get("etag") === tag ||
+            (digest && (!response.headers.has("etag") || response.headers.get("etag") === "W/" + tag))) &&
           response.headers.get("content-type")?.split(";")[0].trim() === "application/wasm";
+        const verifyDecodedBytes = async response => {
+          const hash = await crypto.subtle.digest("SHA-256", await response.clone().arrayBuffer());
+          if (Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2,"0")).join("") !== digest) {
+            throw new WebAssembly.CompileError("SwiftWeb module digest mismatch");
+          }
+        };
         const reusable = response => matches(response) &&
           !/no-store|private/i.test(response.headers.get("cache-control") || "");
         let cache, stored;
@@ -831,12 +856,7 @@ package enum SwiftWebWasmRuntimeHostScript {
         }
         if (reusable(stored)) {
           try {
-            if (digest) {
-              const hash = await crypto.subtle.digest("SHA-256", await stored.clone().arrayBuffer());
-              if (Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2,"0")).join("") !== digest) {
-                throw new WebAssembly.CompileError("Cached module digest mismatch");
-              }
-            }
+            if (digest) await verifyDecodedBytes(stored);
             return await instantiate(stored);
           } catch (error) {
             // Never replay a module's start function after a runtime trap.
@@ -864,6 +884,10 @@ package enum SwiftWebWasmRuntimeHostScript {
           const error = new Error("SwiftWeb bundle does not match the current document");
           error.swiftWebRequiresFullReload = true;
           throw error;
+        }
+        // An intermediary can decode the representation and weaken or strip its ETag.
+        if (tag && digest && response.headers.get("etag") !== tag) {
+          await verifyDecodedBytes(response);
         }
         // A response can only be cloned before streaming consumes its body.
         const candidate = cache && reusable(response) ? response.clone() : null;

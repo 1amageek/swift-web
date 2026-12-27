@@ -25,7 +25,11 @@ package struct SwiftWebClientRuntimeHTMLInjector {
         compact: Bool = false
     ) throws -> String {
         var output = html
-        if let wasm = descriptor.wasm {
+        let waitsForInteraction = descriptor.manifest.map { manifest in
+            manifest.bundles.count == 1 && !manifest.components.isEmpty &&
+                manifest.components.allSatisfy { $0.loadPolicy == .interaction }
+        } ?? false
+        if let wasm = descriptor.wasm, !waitsForInteraction {
             output = injectHeadMarkup(
                 wasmPreloadMarkup(for: wasm, hasInlineManifest: descriptor.manifest != nil),
                 into: output

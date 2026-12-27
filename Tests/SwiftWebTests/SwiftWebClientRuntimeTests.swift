@@ -1,6 +1,7 @@
 @testable import SwiftWeb
 @testable import SwiftWebCore
 import SwiftHTML
+import SwiftWebBrowserRuntime
 import Testing
 
 private struct RuntimeTestEnvironmentKey: ClientEnvironmentKey {
@@ -79,6 +80,24 @@ private struct RuntimeServerOnlyPage: Component {
 
 @Suite
 struct SwiftWebClientRuntimeTests {
+    @Test
+    func interactionOnlyDocumentKeepsHostWithoutPreloadingRuntime() throws {
+        let artifact = RuntimeEditorComponent().renderArtifact()
+        let runtime = SwiftWebWasmClientRuntime(manifestPath: "/manifest.json", runtimeAssetPath: "/runtime.wasm")
+        let descriptor = SwiftWebClientRuntimeDescriptor(
+            mode: .wasm,
+            hydrationIndex: BrowserHydrationIndexExporter().export(artifact),
+            manifest: SwiftWebWasmClientManifestBuilder.manifest(from: artifact, runtime: runtime),
+            wasm: runtime
+        )
+        let html = try SwiftWebClientRuntimeHTMLInjector().inject(
+            into: "<html><head></head><body></body></html>",
+            descriptor: descriptor
+        )
+        #expect(!html.contains("rel=\"preload\""))
+        #expect(html.contains(runtime.hostScriptPath))
+    }
+
     @Test
     func runtimeModesDefineHydrationMarkerAndClosureCapturePolicy() {
         let wasm = SwiftWebClientRuntime.wasm(

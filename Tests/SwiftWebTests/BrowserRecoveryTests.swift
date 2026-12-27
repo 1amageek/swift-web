@@ -26,7 +26,9 @@ struct BrowserRecoveryTests {
             #expect(values[mode] == [0, 1, 1, 1])
             #expect(values[mode + "Rejected"] == [1, 0])
         }
-        #expect(values["deferred"] == [1, 1, 1])
+        #expect(values["transcoded"] == [1, 1, 0, 0, 0])
+        #expect(values["activation"] == [0, 1, 1, 1])
+        #expect(values["deferred"] == [1, 0, 1])
         #expect(values["reloads"] == [1, 2, 2])
     }
 
@@ -82,6 +84,42 @@ struct BrowserRecoveryTests {
       await observe(load);
       results[mode+'Rejected']=[downloads,Number(!!stored)];
     }
+    const digest = await crypto.subtle.digest("SHA-256", await response(true).arrayBuffer());
+    const verifiedAsset = {path,contentHash: Buffer.from(digest).toString("hex")};
+    results.transcoded = [];
+    for (const [tag, asset] of [['W/"tag"',verifiedAsset],[null,verifiedAsset],['W/"other"',verifiedAsset],
+                                ['W/"tag"', {path}],['W/"tag"', {path,contentHash:"0".repeat(64)}]]) {
+      stored = null;
+      globalThis.fetch = async () => {
+        const r = response(true,tag);
+        if (!tag) r.headers.delete("etag");
+        return r;
+      };
+      results.transcoded.push(await observe(()=>runtimeFor("summary").instantiateValidatedAsset(
+        asset, async r => WebAssembly.compileStreaming(r))));
+    }
+    const bus = new EventTarget();
+    globalThis.addEventListener = bus.addEventListener.bind(bus);
+    globalThis.removeEventListener = bus.removeEventListener.bind(bus);
+    document.querySelectorAll = () => [];
+    document.documentElement.hasAttribute = () => false;
+    async function starts(policies, restored) {
+      const instance = runtimeFor("summary");
+      instance.descriptor.manifest = {components:policies.map(loadPolicy=>({loadPolicy})),bundles:[bundle]};
+      document.documentElement.hasAttribute = name => restored && name === "data-swiftweb-activate";
+      let loads = 0;
+      instance.loadInitialBundles = async () => { loads++; throw Error("network unavailable"); };
+      const attempt = observe(()=>instance.start());
+      await new Promise(resolve => setImmediate(resolve));
+      const initial = loads;
+      bus.dispatchEvent(new Event("click"));
+      bus.dispatchEvent(new Event("swiftweb:activate"));
+      await attempt;
+      return [initial, loads];
+    }
+    results.activation = [...await starts(["interaction"], false),
+      (await starts(["interaction", "eager"], false))[0],
+      (await starts(["interaction"], true))[0]];
     stored=null; downloads=0;
     globalThis.fetch=async()=>{downloads++;return response(true,'"stale"');};
     const delayed=runtimeFor('disabled');
@@ -90,7 +128,7 @@ struct BrowserRecoveryTests {
     guards.clear(); reloads=0; results.reloads=[];
     for (const page of ['a','b','a']) {
       location.href=location.origin+'/'+page;
-      runtimeFor('disabled').failDocument(new Error('test'));
+      const active=runtimeFor('disabled'); active.bootstrappedBundleIDs.add('runtime'); active.failDocument(new Error('test'));
       results.reloads.push(reloads);
     }
     console.log(JSON.stringify(results));

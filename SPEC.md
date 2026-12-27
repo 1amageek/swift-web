@@ -38,6 +38,8 @@ strong response ETag using data-swiftweb-wasm-path and
 data-swiftweb-wasm-etag on the same element. Check declared validators
 before execution. Missing declarations preserve unversioned operation.
 Native representation validators track bytes, including compressed variants.
+When transport decoding weakens or removes the tag, require a declared SHA-256
+and verify the decoded module before execution. Reject a different entity tag.
 Only matching public artifacts may be reused. Hot updates retain their
 own versioned URL contract.
 
@@ -125,3 +127,15 @@ using the Swift 6.4 release in Xcode without a browser SDK. CounterApp must
 hydrate and update a remote counter with the matching standard WebAssembly
 SDK. A different patch, profile, or unrecognized development compiler must
 fail before a browser build. See [toolchain selection](docs/Toolchain.md).
+
+## Interaction-only startup
+
+When a single-bundle manifest contains components and every component
+requests interaction, omit the runtime preload. Keep rendered HTML and native
+links usable until activation. An explicit early activation request on the
+document, a swiftweb:activate event, or the first pointer, keyboard or click
+activation starts the client once. Mixed and eager documents start immediately.
+Application controls that queue early input own replay after readiness.
+A failed initial module load must preserve SSR, expose failure, reject stale
+validators and avoid reloading a document that has not been hydrated.
+Keep existing bounded recovery for failures after bootstrap.
